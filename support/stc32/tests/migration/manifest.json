@@ -1,0 +1,248 @@
+{
+  "schema": "stc32.migration-tests.v1",
+  "roadmap_id": "MT-4B",
+  "target": "mcs251",
+  "provenance": "doc/mcs251/official-example-plan.md",
+  "diagnostic_matching": "nonzero exit plus token; ignore path, line, column, and full message text",
+  "models": ["small", "large", "stack-auto"],
+  "cases": [
+    {
+      "id": "native-qualifiers",
+      "kind": "positive",
+      "source": "cases/positive/native_qualifiers.c",
+      "models": ["small", "large", "stack-auto"]
+    },
+    {
+      "id": "compat-sfr-sbit",
+      "kind": "positive",
+      "source": "cases/positive/compat_sfr_sbit.c",
+      "models": ["small", "large", "stack-auto"]
+    },
+    {
+      "id": "native-interrupt",
+      "kind": "positive",
+      "source": "cases/positive/native_interrupt.c",
+      "models": ["small", "large", "stack-auto"],
+      "assembly_regex": "(?im)\\breti\\b"
+    },
+    {
+      "id": "native-interrupt-using",
+      "kind": "positive",
+      "source": "cases/positive/native_interrupt_using.c",
+      "models": ["small", "large", "stack-auto"],
+      "assembly_regex": "(?im)\\breti\\b"
+    },
+    {
+      "id": "native-attribute-boundaries",
+      "kind": "positive",
+      "source": "cases/positive/native_attribute_boundaries.c",
+      "models": ["small", "large", "stack-auto"],
+      "assembly_regex": "(?im)\\breti\\b"
+    },
+    {
+      "id": "real-stc-diyclock-main",
+      "kind": "positive",
+      "source": "cases/project/stc_diyclock/real_main_excerpt.c",
+      "models": ["small", "large", "stack-auto"],
+      "assembly_regex": "(?im)\\breti\\b"
+    },
+    {
+      "id": "stc-diyclock-attribute-syntax",
+      "kind": "syntax-normalization",
+      "source": "cases/project/stc_diyclock/real_main_excerpt.c",
+      "models": ["small", "large", "stack-auto"],
+      "legacy_replacements": [
+        {"from": "__interrupt (1)", "to": "__interrupt 1"},
+        {"from": "__using (1)", "to": "__using 1"}
+      ],
+      "diagnostic_token": "1"
+    },
+    {
+      "id": "native-reentrant",
+      "kind": "positive",
+      "source": "cases/positive/native_reentrant.c",
+      "models": ["small", "large", "stack-auto"]
+    },
+    {
+      "id": "native-naked-asm",
+      "kind": "positive",
+      "source": "cases/positive/native_naked_asm.c",
+      "models": ["small", "large", "stack-auto"],
+      "assembly_regex": "(?im)\\bnop\\b"
+    },
+    {
+      "id": "native-behavior",
+      "kind": "behavior",
+      "source": "cases/behavior/native_behavior.c",
+      "models": ["small", "large", "stack-auto"],
+      "expected_status": "0x55",
+      "timeout_steps": 3000000
+    },
+    {
+      "id": "cleanroom-multifile-project",
+      "kind": "project-behavior",
+      "sources": [
+        "cases/project/cleanroom_app/main.c",
+        "cases/project/cleanroom_app/cleanroom_app.c"
+      ],
+      "models": ["small", "large", "stack-auto"],
+      "expected_status": "0x55",
+      "timeout_steps": 3000000
+    },
+    {
+      "id": "stc-diyclock-derived-project",
+      "kind": "project-behavior",
+      "sources": [
+        "cases/project/stc_diyclock/main.c",
+        "cases/project/stc_diyclock/real_main_excerpt.c"
+      ],
+      "models": ["small", "large", "stack-auto"],
+      "expected_status": "0x55",
+      "timeout_steps": 3000000
+    },
+    {
+      "id": "bare-data",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_data.c",
+      "token": "data",
+      "replacement": "__data",
+      "diagnostic_token": "data"
+    },
+    {
+      "id": "bare-idata",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_idata.c",
+      "token": "idata",
+      "replacement": "__idata",
+      "diagnostic_token": "idata"
+    },
+    {
+      "id": "bare-xdata",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_xdata.c",
+      "token": "xdata",
+      "replacement": "__xdata",
+      "diagnostic_token": "xdata"
+    },
+    {
+      "id": "bare-code",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_code.c",
+      "token": "code",
+      "replacement": "__code",
+      "diagnostic_token": "code"
+    },
+    {
+      "id": "bare-bit",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_bit.c",
+      "token": "bit",
+      "replacement": "__bit",
+      "diagnostic_token": "bit"
+    },
+    {
+      "id": "bare-sbit",
+      "kind": "compat-header",
+      "source": "cases/negative/bare_sbit.c",
+      "mapped_source": "cases/positive/compat_sfr_sbit.c",
+      "diagnostic_token": "sbit",
+      "models": ["small", "large", "stack-auto"]
+    },
+    {
+      "id": "bare-sfr",
+      "kind": "compat-header",
+      "source": "cases/negative/bare_sfr.c",
+      "mapped_source": "cases/positive/compat_sfr_sbit.c",
+      "diagnostic_token": "sfr",
+      "models": ["small", "large", "stack-auto"]
+    },
+    {
+      "id": "bare-interrupt",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_interrupt.c",
+      "token": "interrupt",
+      "replacement": "__interrupt",
+      "diagnostic_token": "interrupt"
+    },
+    {
+      "id": "bare-using",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_using.c",
+      "token": "using",
+      "replacement": "__using",
+      "diagnostic_token": "using"
+    },
+    {
+      "id": "bare-reentrant",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_reentrant.c",
+      "token": "reentrant",
+      "replacement": "__reentrant",
+      "diagnostic_token": "reentrant"
+    },
+    {
+      "id": "bare-naked",
+      "kind": "mechanical-replacement",
+      "source": "cases/negative/bare_naked.c",
+      "token": "naked",
+      "replacement": "__naked",
+      "diagnostic_token": "naked"
+    },
+    {
+      "id": "diagnostic-invalid-interrupt-vector",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_interrupt_vector.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__interrupt",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-invalid-interrupt-vector-wide-positive",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_interrupt_vector_wide_positive.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__interrupt",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-invalid-interrupt-vector-wide-negative",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_interrupt_vector_wide_negative.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__interrupt",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-invalid-using-bank",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_using_bank.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__using",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-invalid-using-bank-wide-positive",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_using_bank_wide_positive.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__using",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-invalid-using-bank-wide-negative",
+      "kind": "diagnostic",
+      "source": "cases/gap/invalid_using_bank_wide_negative.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__using",
+      "status": "STABLE_DIAGNOSTIC"
+    },
+    {
+      "id": "diagnostic-naked-c-body",
+      "kind": "diagnostic",
+      "source": "cases/gap/naked_c_body.c",
+      "models": ["small", "large", "stack-auto"],
+      "diagnostic_token": "__naked",
+      "status": "STABLE_DIAGNOSTIC"
+    }
+  ]
+}

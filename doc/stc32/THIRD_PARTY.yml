@@ -1,0 +1,34 @@
+schema: openstc32.third-party.v1
+components:
+  - name: SDCC upstream and bundled components
+    source_url: https://github.com/erhao007/sdcc-upstream
+    version_or_commit: c654fb07950656fb3bf1afb5982127caa4c3a0c4
+    license: repository COPYING/LICENSE files and per-file notices
+    local_paths: compiler, assembler, linker, simulator, runtime, device
+    modified: yes
+    redistribution_decision: retain existing SDCC/mixed-license notices
+    reviewer: pending upstream review for future contribution
+  - name: STC32 ISA reference data
+    source_url: public Intel MCS-251 and STC32G documentation; see support/stc32/isa/mcs251.yaml
+    version_or_commit: frozen with stc32-mt3-closed-20260829
+    license: project-authored data with source references; verify each upstream contribution
+    local_paths: support/stc32/isa
+    modified: yes
+    redistribution_decision: included with this SDCC-derived repository
+    reviewer: pending legal/source audit before downstream repackaging
+  - name: zerog2k/stc_diyclock migration fixture source reference
+    source_url: https://github.com/zerog2k/stc_diyclock
+    version_or_commit: beb3b5139fe64a4b8bfc9a24539ed5c0cc8c5fe3
+    license: upstream repository declares MIT in LICENCE; fixed src/main.c derivative scope confirmed by project user on 2026-09-01
+    local_paths: support/stc32/tests/migration/cases/project/stc_diyclock
+    modified: yes
+    redistribution_decision: only the recorded de-businessized derivative; exclude adc/vendor/submodule/binary material
+    reviewer: user-confirmed MT-4A sample scope; qualified legal review remains separate
+  - name: MSYS2 UCRT64 runtime DLL closure for Windows packages
+    source_url: https://packages.msys2.org/
+    version_or_commit: resolved per build in share/openstc32/windows-runtime-components.tsv
+    license: GCC runtime exception/GPL notices, LGPL, MIT, zlib, and BSD notices copied from the owning MSYS2 packages
+    local_paths: Windows package bin/*.dll and share/openstc32/licenses/msys2-ucrt64
+    modified: no
+    redistribution_decision: include only DLLs imported by packaged PE tools and their transitive UCRT64 runtime dependencies; retain owning-package license texts; tagged release remains blocked on qualified legal review
+    reviewer: pending qualified legal review
