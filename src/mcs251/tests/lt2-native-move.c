@@ -1,0 +1,768 @@
+/* LT-2 native WR/DR move selection and runtime fixture.
+
+   The non-volatile source arrays keep the loads eligible for a native
+   register-width MOV while the simultaneous values force one tuple into the
+   already-approved R12..R15 register bank. */
+
+#include <stdint.h>
+
+#if defined (LT2_NATIVE_MOVE_RUNTIME) && defined (LT2_VOLATILE_LOAD_RUNTIME)
+#error select exactly one LT-2 runtime fixture
+#endif
+#if defined (LT2_POINTER_MOVE_RUNTIME) && \
+    (defined (LT2_NATIVE_MOVE_RUNTIME) || \
+     defined (LT2_VOLATILE_LOAD_RUNTIME))
+#error select exactly one LT-2 runtime fixture
+#endif
+#if defined (LT2_REVERSE_STORE_RUNTIME) && \
+    (defined (LT2_NATIVE_MOVE_RUNTIME) || \
+     defined (LT2_VOLATILE_LOAD_RUNTIME) || \
+     defined (LT2_POINTER_MOVE_RUNTIME))
+#error select exactly one LT-2 runtime fixture
+#endif
+#if defined (LT2_REVERSE_LOAD_RUNTIME) && \
+    (defined (LT2_NATIVE_MOVE_RUNTIME) || \
+     defined (LT2_VOLATILE_LOAD_RUNTIME) || \
+     defined (LT2_POINTER_MOVE_RUNTIME) || \
+     defined (LT2_REVERSE_STORE_RUNTIME))
+#error select exactly one LT-2 runtime fixture
+#endif
+
+#if !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+__data uint32_t lt2_dword_values[3] = {
+  UINT32_C (0x10203040), UINT32_C (0x50607080), UINT32_C (0x90a0b0c0)
+};
+__data uint16_t lt2_word_values[10] = {
+  UINT16_C (0x1020), UINT16_C (0x3040), UINT16_C (0x5060),
+  UINT16_C (0x7080), UINT16_C (0x90a0), UINT16_C (0xb0c0),
+  UINT16_C (0x1234), UINT16_C (0x5678), UINT16_C (0x0f0f),
+  UINT16_C (0xf0f0)
+};
+__data uint16_t lt2_wr6_explicit_values[4] = {
+  UINT16_C (0x1020), UINT16_C (0x3040),
+  UINT16_C (0x5060), UINT16_C (0x7080)
+};
+__xdata uint8_t lt2_reloc_targets[7];
+volatile __xdata uint8_t lt2_remaining_immediate_iterations;
+__xdata uint16_t lt2_wr6_store_values[4] = {
+  UINT16_C (0xa1b2), UINT16_C (0xc3d4),
+  UINT16_C (0xe5f6), UINT16_C (0x789a)
+};
+#endif
+#if !defined (LT2_NATIVE_MOVE_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+volatile __data uint32_t lt2_volatile_dword_values[3] = {
+  UINT32_C (0x10203040), UINT32_C (0x50607080), UINT32_C (0x90a0b0c0)
+};
+volatile __data uint16_t lt2_volatile_word_values[10] = {
+  UINT16_C (0x1020), UINT16_C (0x3040), UINT16_C (0x5060),
+  UINT16_C (0x7080), UINT16_C (0x90a0), UINT16_C (0xb0c0),
+  UINT16_C (0x1234), UINT16_C (0x5678), UINT16_C (0x0f0f),
+  UINT16_C (0xf0f0)
+};
+volatile __data uint16_t lt2_volatile_wr6_explicit_values[4] = {
+  UINT16_C (0x1020), UINT16_C (0x3040),
+  UINT16_C (0x5060), UINT16_C (0x7080)
+};
+volatile __xdata uint16_t lt2_volatile_wr6_store_values[4] = {
+  UINT16_C (0x1357), UINT16_C (0x2468),
+  UINT16_C (0xabcd), UINT16_C (0xef01)
+};
+#endif
+#if !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+__xdata uint32_t lt2_store_dword_inputs[3] = {
+  UINT32_C (0x10203040), UINT32_C (0x50607080), UINT32_C (0x90a0b0c0)
+};
+__xdata uint16_t lt2_store_word_inputs[12] = {
+  UINT16_C (0x1020), UINT16_C (0x3040), UINT16_C (0x5060),
+  UINT16_C (0x7080), UINT16_C (0x90a0), UINT16_C (0xb0c0),
+  UINT16_C (0x1234), UINT16_C (0x5678), UINT16_C (0x0f0f),
+  UINT16_C (0xf0f0), UINT16_C (0x1111), UINT16_C (0x2222)
+};
+__data uint32_t lt2_dword_results[3];
+__data uint16_t lt2_word_results[6];
+#if !defined (LT2_NATIVE_MOVE_RUNTIME)
+volatile uint32_t lt2_volatile_dword_results[3];
+volatile uint16_t lt2_volatile_word_results[6];
+#endif
+#endif
+
+#if !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+uint32_t
+lt2_native_dword_load (void)
+{
+  uint32_t value0 = lt2_dword_values[0] + lt2_dword_values[1];
+  uint32_t value1 = lt2_dword_values[2] ^ UINT32_C (0x01020304);
+
+  return value0 + value1;
+}
+
+uint16_t
+lt2_native_word_load (uint8_t input)
+{
+  uint16_t value0 = lt2_word_values[0] + lt2_word_values[1];
+  uint16_t value1 = lt2_word_values[2] ^ lt2_word_values[3];
+  uint16_t value2 = lt2_word_values[4] + lt2_word_values[5];
+  uint16_t value3 = lt2_word_values[6] ^ lt2_word_values[7];
+  uint16_t value4 = lt2_word_values[8] + lt2_word_values[9];
+
+  return value0 + value1 + value2 + value3 + value4 + input;
+}
+
+uint16_t
+lt2_high_immediate_init (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x1234);
+  uint16_t value1 = UINT16_C (0x5678);
+  uint16_t value2 = UINT16_C (0x3456);
+  uint16_t value3 = UINT16_C (0x789a);
+  uint16_t value4 = UINT16_C (0xbcde);
+
+  while (input--)
+    {
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+    }
+
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_high_reloc_init_guard (uint8_t input)
+{
+  uint16_t value0 = (uint16_t)(uintptr_t)&lt2_reloc_targets[0];
+  uint16_t value1 = (uint16_t)(uintptr_t)&lt2_reloc_targets[1];
+  uint16_t value2 = (uint16_t)(uintptr_t)&lt2_reloc_targets[2];
+  uint16_t value3 = (uint16_t)(uintptr_t)&lt2_reloc_targets[3];
+  uint16_t value4 = (uint16_t)(uintptr_t)&lt2_reloc_targets[4];
+
+  while (input--)
+    {
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+    }
+
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_remaining_immediate_init (void)
+{
+  uint16_t value0 = UINT16_C (0x1357);
+  uint16_t value1 = UINT16_C (0x2468);
+  uint16_t value2 = UINT16_C (0x3456);
+  uint16_t value3 = UINT16_C (0x789a);
+  uint16_t value4 = UINT16_C (0xbcde);
+  uint16_t value5 = UINT16_C (0x5678);
+  uint16_t value6 = UINT16_C (0xace1);
+
+  while (lt2_remaining_immediate_iterations)
+    {
+      --lt2_remaining_immediate_iterations;
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+      value5 += 6;
+      value6 += 7;
+    }
+
+  return value0 + value1 + value2 + value3 + value4 + value5 + value6;
+}
+
+uint16_t
+lt2_remaining_reloc_init_guard (void)
+{
+  uint16_t value0 = (uint16_t)(uintptr_t)&lt2_reloc_targets[0];
+  uint16_t value1 = (uint16_t)(uintptr_t)&lt2_reloc_targets[1];
+  uint16_t value2 = (uint16_t)(uintptr_t)&lt2_reloc_targets[2];
+  uint16_t value3 = (uint16_t)(uintptr_t)&lt2_reloc_targets[3];
+  uint16_t value4 = (uint16_t)(uintptr_t)&lt2_reloc_targets[4];
+  uint16_t value5 = (uint16_t)(uintptr_t)&lt2_reloc_targets[5];
+  uint16_t value6 = (uint16_t)(uintptr_t)&lt2_reloc_targets[6];
+
+  while (lt2_remaining_immediate_iterations)
+    {
+      --lt2_remaining_immediate_iterations;
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+      value5 += 6;
+      value6 += 7;
+    }
+
+  return value0 + value1 + value2 + value3 + value4 + value5 + value6;
+}
+
+uint8_t
+lt2_wr6_explicit_load (void)
+{
+  if (lt2_wr6_explicit_values[0] != UINT16_C (0x1020))
+    return 1;
+  if (lt2_wr6_explicit_values[1] != UINT16_C (0x3040))
+    return 2;
+  if (lt2_wr6_explicit_values[2] != UINT16_C (0x5060))
+    return 3;
+  if (lt2_wr6_explicit_values[3] != UINT16_C (0x7080))
+    return 4;
+  return 0;
+}
+
+uint8_t
+lt2_wr6_explicit_store (void)
+{
+  uint16_t value;
+
+  value = lt2_wr6_store_values[0];
+  if (value != UINT16_C (0xa1b2))
+    return 1;
+  lt2_wr6_explicit_values[0] = value;
+  value = lt2_wr6_store_values[1];
+  if (value != UINT16_C (0xc3d4))
+    return 2;
+  lt2_wr6_explicit_values[1] = value;
+  value = lt2_wr6_store_values[2];
+  if (value != UINT16_C (0xe5f6))
+    return 3;
+  lt2_wr6_explicit_values[2] = value;
+  value = lt2_wr6_store_values[3];
+  if (value != UINT16_C (0x789a))
+    return 4;
+  lt2_wr6_explicit_values[3] = value;
+  return 0;
+}
+
+#endif
+
+#if !defined (LT2_NATIVE_MOVE_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+uint32_t
+lt2_volatile_dword_load_guard (void)
+{
+  uint32_t value0 = (lt2_volatile_dword_values[0] +
+                     lt2_volatile_dword_values[1]);
+  uint32_t value1 = (lt2_volatile_dword_values[2] ^
+                     UINT32_C (0x01020304));
+
+  return value0 + value1;
+}
+
+uint16_t
+lt2_volatile_word_load_guard (uint8_t input)
+{
+  uint16_t value0 = (lt2_volatile_word_values[0] +
+                     lt2_volatile_word_values[1]);
+  uint16_t value1 = (lt2_volatile_word_values[2] ^
+                     lt2_volatile_word_values[3]);
+  uint16_t value2 = (lt2_volatile_word_values[4] +
+                     lt2_volatile_word_values[5]);
+  uint16_t value3 = (lt2_volatile_word_values[6] ^
+                     lt2_volatile_word_values[7]);
+  uint16_t value4 = (lt2_volatile_word_values[8] +
+                     lt2_volatile_word_values[9]);
+
+  return value0 + value1 + value2 + value3 + value4 + input;
+}
+
+uint8_t
+lt2_volatile_wr6_explicit_load_guard (void)
+{
+  if (lt2_volatile_wr6_explicit_values[0] != UINT16_C (0x1020))
+    return 1;
+  if (lt2_volatile_wr6_explicit_values[1] != UINT16_C (0x3040))
+    return 2;
+  if (lt2_volatile_wr6_explicit_values[2] != UINT16_C (0x5060))
+    return 3;
+  if (lt2_volatile_wr6_explicit_values[3] != UINT16_C (0x7080))
+    return 4;
+  return 0;
+}
+
+uint8_t
+lt2_volatile_wr6_explicit_store_guard (void)
+{
+  uint16_t value;
+
+  value = lt2_volatile_wr6_store_values[0];
+  if (value != UINT16_C (0x1357))
+    return 1;
+  lt2_volatile_wr6_explicit_values[0] = value;
+  value = lt2_volatile_wr6_store_values[1];
+  if (value != UINT16_C (0x2468))
+    return 2;
+  lt2_volatile_wr6_explicit_values[1] = value;
+  value = lt2_volatile_wr6_store_values[2];
+  if (value != UINT16_C (0xabcd))
+    return 3;
+  lt2_volatile_wr6_explicit_values[2] = value;
+  value = lt2_volatile_wr6_store_values[3];
+  if (value != UINT16_C (0xef01))
+    return 4;
+  lt2_volatile_wr6_explicit_values[3] = value;
+  return 0;
+}
+
+#endif
+
+#if !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+    !defined (LT2_POINTER_MOVE_RUNTIME) && \
+    !defined (LT2_REVERSE_STORE_RUNTIME) && \
+    !defined (LT2_REVERSE_LOAD_RUNTIME)
+uint32_t
+lt2_native_dword_store (uint8_t input)
+{
+  uint32_t value0 = lt2_store_dword_inputs[0] + input;
+  uint32_t value1 = lt2_store_dword_inputs[1] ^ input;
+  uint32_t value2 = lt2_store_dword_inputs[2] - input;
+
+  lt2_dword_results[0] = value0;
+  lt2_dword_results[1] = value1;
+  lt2_dword_results[2] = value2;
+  return value0 + value1 + value2;
+}
+
+uint16_t
+lt2_native_word_store (uint8_t input)
+{
+  uint16_t value0 = lt2_store_word_inputs[0] + lt2_store_word_inputs[1];
+  uint16_t value1 = lt2_store_word_inputs[2] ^ lt2_store_word_inputs[3];
+  uint16_t value2 = lt2_store_word_inputs[4] + lt2_store_word_inputs[5];
+  uint16_t value3 = lt2_store_word_inputs[6] ^ lt2_store_word_inputs[7];
+  uint16_t value4 = lt2_store_word_inputs[8] ^ lt2_store_word_inputs[9];
+  uint16_t value5 = lt2_store_word_inputs[10] + lt2_store_word_inputs[11];
+
+  lt2_word_results[0] = value0;
+  lt2_word_results[1] = value1;
+  lt2_word_results[2] = value2;
+  lt2_word_results[3] = value3;
+  lt2_word_results[4] = value4;
+  lt2_word_results[5] = value5;
+  return value0 + value1 + value2 + value3 + value4 + value5 + input;
+}
+
+#if !defined (LT2_NATIVE_MOVE_RUNTIME)
+void
+lt2_volatile_store_guard (uint8_t input)
+{
+  uint32_t dword0 = lt2_store_dword_inputs[0] + input;
+  uint32_t dword1 = lt2_store_dword_inputs[1] ^ input;
+  uint32_t dword2 = lt2_store_dword_inputs[2] - input;
+  uint16_t word0 = lt2_store_word_inputs[0] + lt2_store_word_inputs[1];
+  uint16_t word1 = lt2_store_word_inputs[2] ^ lt2_store_word_inputs[3];
+  uint16_t word2 = lt2_store_word_inputs[4] + lt2_store_word_inputs[5];
+  uint16_t word3 = lt2_store_word_inputs[6] ^ lt2_store_word_inputs[7];
+  uint16_t word4 = lt2_store_word_inputs[8] ^ lt2_store_word_inputs[9];
+  uint16_t word5 = lt2_store_word_inputs[10] + lt2_store_word_inputs[11];
+
+  lt2_volatile_dword_results[0] = dword0;
+  lt2_volatile_dword_results[1] = dword1;
+  lt2_volatile_dword_results[2] = dword2;
+  lt2_volatile_word_results[0] = word0;
+  lt2_volatile_word_results[1] = word1;
+  lt2_volatile_word_results[2] = word2;
+  lt2_volatile_word_results[3] = word3;
+  lt2_volatile_word_results[4] = word4;
+  lt2_volatile_word_results[5] = word5;
+}
+#endif
+#endif
+
+#if defined (LT2_REVERSE_STORE_RUNTIME) || \
+    (!defined (LT2_NATIVE_MOVE_RUNTIME) && \
+     !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+     !defined (LT2_POINTER_MOVE_RUNTIME) && \
+     !defined (LT2_REVERSE_LOAD_RUNTIME))
+__data uint32_t lt2_reverse_high_result;
+volatile __data uint32_t lt2_volatile_reverse_high_result;
+
+static uint32_t
+lt2_reverse_high_source (uint8_t input)
+{
+  return UINT32_C (0x10203040) + input;
+}
+
+uint32_t
+lt2_reverse_high_store (uint8_t input)
+{
+  uint32_t score = lt2_reverse_high_source (input);
+
+  score += (lt2_reverse_high_result =
+            lt2_reverse_high_source ((uint8_t)(input + 1)));
+  return score;
+}
+
+static uint32_t
+lt2_volatile_reverse_high_source (uint8_t input)
+{
+  return UINT32_C (0x50607080) + input;
+}
+
+uint32_t
+lt2_volatile_reverse_high_store_guard (uint8_t input)
+{
+  uint32_t score = lt2_volatile_reverse_high_source (input);
+
+  score += (lt2_volatile_reverse_high_result =
+            lt2_volatile_reverse_high_source ((uint8_t)(input + 1)));
+  return score;
+}
+
+__data uint16_t lt2_reverse_wr14_result;
+volatile __data uint16_t lt2_volatile_reverse_wr14_result;
+__data uint16_t lt2_reverse_wr12_result;
+volatile __data uint16_t lt2_volatile_reverse_wr12_result;
+__data uint16_t lt2_reverse_wr8_result;
+volatile __data uint16_t lt2_volatile_reverse_wr8_result;
+
+uint16_t
+lt2_reverse_wr14_store (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x2143);
+  uint16_t value1 = UINT16_C (0x6587);
+  uint16_t value2 = UINT16_C (0x4365);
+  uint16_t value3 = UINT16_C (0x87a9);
+  uint16_t value4 = UINT16_C (0xcdef);
+
+  while (input--)
+    {
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+    }
+
+  lt2_reverse_wr14_result = value2;
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_volatile_reverse_wr14_store_guard (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x1357);
+  uint16_t value1 = UINT16_C (0x2468);
+  uint16_t value2 = UINT16_C (0x9abc);
+  uint16_t value3 = UINT16_C (0xdef0);
+  uint16_t value4 = UINT16_C (0x1122);
+
+  while (input--)
+    {
+      value0 += 5;
+      value1 += 4;
+      value2 += 3;
+      value3 += 2;
+      value4 += 1;
+    }
+
+  lt2_volatile_reverse_wr14_result = value2;
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_reverse_wr12_store (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x1023);
+  uint16_t value1 = UINT16_C (0x4567);
+  uint16_t value2 = UINT16_C (0x89ab);
+  uint16_t value3 = UINT16_C (0xcdef);
+  uint16_t value4 = UINT16_C (0x1357);
+
+  while (input--)
+    {
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+    }
+
+  lt2_reverse_wr12_result = value3;
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_volatile_reverse_wr12_store_guard (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x2468);
+  uint16_t value1 = UINT16_C (0x3579);
+  uint16_t value2 = UINT16_C (0x9bdf);
+  uint16_t value3 = UINT16_C (0xace1);
+  uint16_t value4 = UINT16_C (0x1248);
+
+  while (input--)
+    {
+      value0 += 5;
+      value1 += 4;
+      value2 += 3;
+      value3 += 2;
+      value4 += 1;
+    }
+
+  lt2_volatile_reverse_wr12_result = value3;
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_reverse_wr8_store (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x3141);
+  uint16_t value1 = UINT16_C (0x5926);
+  uint16_t value2 = UINT16_C (0x5358);
+  uint16_t value3 = UINT16_C (0x9793);
+  uint16_t value4 = UINT16_C (0x2384);
+
+  while (input--)
+    {
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+      value3 += 4;
+      value4 += 5;
+    }
+
+  lt2_reverse_wr8_result = value4;
+  return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_volatile_reverse_wr8_store_guard (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x4268);
+  uint16_t value1 = UINT16_C (0x3571);
+  uint16_t value2 = UINT16_C (0x9bd1);
+  uint16_t value3 = UINT16_C (0xace3);
+  uint16_t value4 = UINT16_C (0x1642);
+
+  while (input--)
+    {
+      value0 += 5;
+      value1 += 4;
+      value2 += 3;
+      value3 += 2;
+      value4 += 1;
+    }
+
+  lt2_volatile_reverse_wr8_result = value4;
+  return value0 + value1 + value2 + value3 + value4;
+}
+#endif
+
+#if defined (LT2_REVERSE_LOAD_RUNTIME) || \
+    (!defined (LT2_NATIVE_MOVE_RUNTIME) && \
+     !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+     !defined (LT2_POINTER_MOVE_RUNTIME) && \
+     !defined (LT2_REVERSE_STORE_RUNTIME))
+__data float lt2_reverse_wr8_load_source = 13.625f;
+volatile __data float lt2_volatile_reverse_wr8_load_source = 7.375f;
+
+float
+lt2_reverse_wr8_load (void)
+{
+  float alpha = lt2_reverse_wr8_load_source;
+  float beta = lt2_reverse_wr8_load_source + alpha;
+  float gamma = lt2_reverse_wr8_load_source + beta;
+
+  return alpha + beta + gamma;
+}
+
+float
+lt2_volatile_reverse_wr8_load_guard (void)
+{
+  float alpha = lt2_volatile_reverse_wr8_load_source;
+  float beta = lt2_volatile_reverse_wr8_load_source + alpha;
+  float gamma = lt2_volatile_reverse_wr8_load_source + beta;
+
+  return alpha + beta + gamma;
+}
+#endif
+
+#if defined (LT2_POINTER_MOVE_RUNTIME) || \
+    (!defined (LT2_NATIVE_MOVE_RUNTIME) && \
+     !defined (LT2_VOLATILE_LOAD_RUNTIME) && \
+     !defined (LT2_REVERSE_STORE_RUNTIME) && \
+     !defined (LT2_REVERSE_LOAD_RUNTIME))
+__xdata uint8_t lt2_pointer_targets[4] = {
+  UINT8_C (0x19), UINT8_C (0x2a), UINT8_C (0x3b), UINT8_C (0x4c)
+};
+__xdata uint8_t *lt2_pointer_slot;
+__xdata uint8_t * volatile lt2_volatile_pointer_slot;
+
+uint8_t
+lt2_wr6_pointer_roundtrip (uint8_t index, uint8_t bias,
+                           __xdata uint8_t *pointer)
+{
+  pointer += index;
+  lt2_pointer_slot = pointer;
+  *pointer = bias;
+  return *lt2_pointer_slot;
+}
+
+uint8_t
+lt2_volatile_wr6_pointer_guard (uint8_t index, uint8_t bias,
+                                __xdata uint8_t *pointer)
+{
+  pointer += index;
+  lt2_volatile_pointer_slot = pointer;
+  *pointer = bias;
+  return *lt2_volatile_pointer_slot;
+}
+#endif
+
+#if defined (LT2_NATIVE_MOVE_RUNTIME) || \
+    defined (LT2_VOLATILE_LOAD_RUNTIME) || \
+    defined (LT2_POINTER_MOVE_RUNTIME) || \
+    defined (LT2_REVERSE_STORE_RUNTIME) || \
+    defined (LT2_REVERSE_LOAD_RUNTIME)
+volatile __xdata __at (0x010100) uint8_t lt2_native_move_status;
+#endif
+
+#if defined (LT2_NATIVE_MOVE_RUNTIME)
+void
+main (void)
+{
+  lt2_remaining_immediate_iterations = 2;
+  if (lt2_native_dword_load () != UINT32_C (0xf2235484) ||
+      lt2_native_word_load (0x5a) != UINT16_C (0xe745) ||
+      lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
+      lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
+      lt2_remaining_immediate_iterations != 0 ||
+      lt2_wr6_explicit_load () != 0 ||
+      lt2_wr6_explicit_store () != 0 ||
+      lt2_wr6_explicit_values[0] != UINT16_C (0xa1b2) ||
+      lt2_wr6_explicit_values[1] != UINT16_C (0xc3d4) ||
+      lt2_wr6_explicit_values[2] != UINT16_C (0xe5f6) ||
+      lt2_wr6_explicit_values[3] != UINT16_C (0x789a) ||
+      lt2_native_dword_store (0x12) != UINT32_C (0xf1215192) ||
+      lt2_dword_results[0] != UINT32_C (0x10203052) ||
+      lt2_dword_results[1] != UINT32_C (0x50607092) ||
+      lt2_dword_results[2] != UINT32_C (0x90a0b0ae) ||
+      lt2_native_word_store (0x5a) != UINT16_C (0x1a78) ||
+      lt2_word_results[0] != UINT16_C (0x4060) ||
+      lt2_word_results[1] != UINT16_C (0x20e0) ||
+      lt2_word_results[2] != UINT16_C (0x4160) ||
+      lt2_word_results[3] != UINT16_C (0x444c) ||
+      lt2_word_results[4] != UINT16_C (0xffff) ||
+      lt2_word_results[5] != UINT16_C (0x3333))
+    lt2_native_move_status = 0xee;
+  else
+    lt2_native_move_status = 0x55;
+
+  for (;;)
+    {
+    }
+}
+#endif
+
+#if defined (LT2_VOLATILE_LOAD_RUNTIME)
+void
+main (void)
+{
+  if (lt2_volatile_dword_load_guard () != UINT32_C (0xf2235484) ||
+      lt2_volatile_word_load_guard (0x5a) != UINT16_C (0xe745) ||
+      lt2_volatile_wr6_explicit_load_guard () != 0 ||
+      lt2_volatile_wr6_explicit_store_guard () != 0 ||
+      lt2_volatile_wr6_explicit_values[0] != UINT16_C (0x1357) ||
+      lt2_volatile_wr6_explicit_values[1] != UINT16_C (0x2468) ||
+      lt2_volatile_wr6_explicit_values[2] != UINT16_C (0xabcd) ||
+      lt2_volatile_wr6_explicit_values[3] != UINT16_C (0xef01))
+    lt2_native_move_status = 0xee;
+  else
+    lt2_native_move_status = 0x55;
+
+  for (;;)
+    {
+    }
+}
+#endif
+
+#if defined (LT2_REVERSE_STORE_RUNTIME)
+void
+main (void)
+{
+  if (lt2_reverse_high_store (0x12) != UINT32_C (0x204060a5) ||
+      lt2_reverse_high_result != UINT32_C (0x10203053) ||
+      lt2_volatile_reverse_high_store_guard (0x12) !=
+        UINT32_C (0xa0c0e125) ||
+      lt2_volatile_reverse_high_result != UINT32_C (0x50607093) ||
+      lt2_reverse_wr14_store (2) != UINT16_C (0x1fe5) ||
+      lt2_reverse_wr14_result != UINT16_C (0x436b) ||
+      lt2_volatile_reverse_wr14_store_guard (2) != UINT16_C (0xc2ab) ||
+      lt2_volatile_reverse_wr14_result != UINT16_C (0x9ac2) ||
+      lt2_reverse_wr12_store (2) != UINT16_C (0xc099) ||
+      lt2_reverse_wr12_result != UINT16_C (0xcdf7) ||
+      lt2_volatile_reverse_wr12_store_guard (2) != UINT16_C (0xb507) ||
+      lt2_volatile_reverse_wr12_result != UINT16_C (0xace5) ||
+      lt2_reverse_wr8_store (2) != UINT16_C (0x98f4) ||
+      lt2_reverse_wr8_result != UINT16_C (0x238e) ||
+      lt2_volatile_reverse_wr8_store_guard (2) != UINT16_C (0xd6ed) ||
+      lt2_volatile_reverse_wr8_result != UINT16_C (0x1644))
+    lt2_native_move_status = 0xee;
+  else
+    lt2_native_move_status = 0x55;
+
+  for (;;)
+    {
+    }
+}
+#endif
+
+#if defined (LT2_REVERSE_LOAD_RUNTIME)
+void
+main (void)
+{
+  if (lt2_reverse_wr8_load () != 81.75f ||
+      lt2_volatile_reverse_wr8_load_guard () != 44.25f)
+    lt2_native_move_status = 0xee;
+  else
+    lt2_native_move_status = 0x55;
+
+  for (;;)
+    {
+    }
+}
+#endif
+
+#if defined (LT2_POINTER_MOVE_RUNTIME)
+void
+main (void)
+{
+  if (lt2_wr6_pointer_roundtrip (1, UINT8_C (0xa5),
+                                 &lt2_pointer_targets[0]) != UINT8_C (0xa5) ||
+      lt2_pointer_slot != &lt2_pointer_targets[1] ||
+      lt2_pointer_targets[1] != UINT8_C (0xa5) ||
+      lt2_volatile_wr6_pointer_guard (2, UINT8_C (0x6d),
+                                      &lt2_pointer_targets[0]) !=
+        UINT8_C (0x6d) ||
+      lt2_volatile_pointer_slot != &lt2_pointer_targets[2] ||
+      lt2_pointer_targets[2] != UINT8_C (0x6d))
+    lt2_native_move_status = 0xee;
+  else
+    lt2_native_move_status = 0x55;
+
+  for (;;)
+    {
+    }
+}
+#endif

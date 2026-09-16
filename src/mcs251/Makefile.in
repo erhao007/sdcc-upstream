@@ -144,7 +144,13 @@ check: all
 		--source $(srcdir)/tests/native-extension.c
 	$(PYTHON) $(srcdir)/tests/check-register-allocation.py \
 		--sdcc $(top_builddir)/bin/sdcc \
-		--source $(srcdir)/tests/register-pressure.c
+		--source $(srcdir)/tests/register-pressure.c \
+		--native-move-source $(srcdir)/tests/lt2-native-move.c
+	$(PYTHON) $(srcdir)/tests/check-tail-call.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/lt2-tail-call.c \
+		--guard-source $(srcdir)/tests/lt2-tail-call-guards.c
 	$(PYTHON) $(srcdir)/tests/check-ralloc2-skeleton.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--ralloc2-source $(srcdir)/ralloc2.cc \
@@ -164,7 +170,8 @@ check: all
 		--phase2a-source $(srcdir)/tests/ralloc2-phase2a-fallbacks.c \
 		--spill-copy-source $(srcdir)/tests/ralloc2-spill-copy-overlap.c \
 		--ckd-add-source $(top_srcdir)/device/lib/ckd_add.c \
-		--printf-large-source $(top_srcdir)/device/lib/printf_large.c
+		--printf-large-source $(top_srcdir)/device/lib/printf_large.c \
+		--native-move-source $(srcdir)/tests/lt2-native-move.c
 	$(PYTHON) $(srcdir)/tests/check-wide-shift-jump-table.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/large-switch.c

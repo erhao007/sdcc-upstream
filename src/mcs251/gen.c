@@ -1379,6 +1379,72 @@ pushbigreturn (operand *result)
 /*-----------------------------------------------------------------*/
 /* genCall - generates a call statement                            */
 /*-----------------------------------------------------------------*/
+static iCode *
+mcs251DirectTailReturn (iCode *ic, bool somethingReturned)
+{
+  iCode *tailReturn = ic->next;
+  iCode *next;
+
+  if (!tailReturn || tailReturn->op != RETURN)
+    return NULL;
+  if (somethingReturned)
+    {
+      if (!IC_LEFT (tailReturn) ||
+          IC_RESULT (ic)->key != IC_LEFT (tailReturn)->key)
+        return NULL;
+    }
+  else if (IC_LEFT (tailReturn))
+    return NULL;
+
+  for (next = tailReturn->next; next && next->op == LABEL;
+       next = next->next)
+    ;
+
+  return next && next->op == ENDFUNCTION ? tailReturn : NULL;
+}
+
+static iCode *
+mcs251CanTailCall (iCode *ic, sym_link *calleeType, bool bigreturn,
+                   bool swapBanks, bool somethingReturned)
+{
+  symbol *callee;
+  asmop *returnAop;
+
+  if (options.peepReturn < 0 || !currFunc || bigreturn || swapBanks ||
+      ic->parmBytes ||
+      IFFUNC_ISISR (currFunc->type) ||
+      IFFUNC_ISREENT (currFunc->type) || options.stackAuto ||
+      IFFUNC_ISNAKED (currFunc->type) ||
+      IFFUNC_ISCRITICAL (currFunc->type) ||
+      IFFUNC_CALLEESAVES (currFunc->type) ||
+      currFunc->stack || currFunc->xstack ||
+      FUNC_HASSTACKPARM (currFunc->type))
+    return NULL;
+
+  /* CALL also accepts literal absolute targets.  They have no symbol name
+     for the longjmp exclusion below, so keep that uncommon form on ECALL. */
+  if (!IS_SYMOP (IC_LEFT (ic)))
+    return NULL;
+
+  callee = OP_SYMBOL (IC_LEFT (ic));
+  if (!callee || !strcmp (callee->name, "longjmp") ||
+      !strcmp (callee->rname, "_longjmp"))
+    return NULL;
+
+  if (somethingReturned)
+    {
+      if (IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))))
+        return NULL;
+
+      returnAop = aopRet (calleeType);
+      if (!returnAop ||
+          returnAop->size != getSize (operandType (IC_RESULT (ic))))
+        return NULL;
+    }
+
+  return mcs251DirectTailReturn (ic, somethingReturned);
+}
+
 static void
 genCall (iCode * ic)
 {
@@ -1397,7 +1463,18 @@ genCall (iCode * ic)
   etype = getSpec (dtype);
   const bool bigreturn = IS_STRUCT (dtype->next);
   const bool noreturn = SPEC_NORETURN (etype);
-  const char *call = noreturn ? "ejmp" : "ecall";
+  const bool somethingReturned =
+    ((IS_ITEMP (IC_RESULT (ic)) &&
+      !IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))) &&
+      (OP_SYMBOL (IC_RESULT (ic))->nRegs ||
+       OP_SYMBOL (IC_RESULT (ic))->accuse ||
+       OP_SYMBOL (IC_RESULT (ic))->spildir ||
+#ifndef MCS251_RALLOC2_DISABLE_CALL_RESULT_SPILL_MATERIALIZATION
+       OP_SYMBOL (IC_RESULT (ic))->isspilt || IS_BIT (etype)))
+#else
+       IS_BIT (etype)))
+#endif
+     || IS_TRUE_SYMOP (IC_RESULT (ic)));
 
   /* if send set is not empty then assign */
   if (_G.sendSet)
@@ -1423,8 +1500,17 @@ genCall (iCode * ic)
       swapBanks = TRUE;
     }
 
+  iCode *tailReturn = !noreturn ?
+    mcs251CanTailCall (ic, dtype, bigreturn, swapBanks,
+                       somethingReturned) : NULL;
+  const bool tailCall = tailReturn != NULL;
+  const char *call = (noreturn || tailCall) ? "ejmp" : "ecall";
+
+  if (tailCall)
+    tailReturn->generated = 1;
+
   /* if caller saves & we have not saved then */
-  if (!ic->regsSaved && !noreturn)
+  if (!ic->regsSaved && !noreturn && !tailCall)
     saveRegisters (ic);
 
   // Pass pointer for storing return value
@@ -1450,7 +1536,7 @@ genCall (iCode * ic)
                              OP_SYMBOL (IC_LEFT (ic))->rname : OP_SYMBOL (IC_LEFT (ic))->name));
     }
 
-  if (noreturn)
+  if (noreturn || tailCall)
     return;
 
   // Adjust stack pointer for the hidden pointer parameter.
@@ -1476,18 +1562,7 @@ genCall (iCode * ic)
     }
 
   /* if we need assign a result value */
-  if (!assignResultGenerated &&
-       ((IS_ITEMP (IC_RESULT (ic)) &&
-         !IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))) &&
-          (OP_SYMBOL (IC_RESULT (ic))->nRegs ||
-           OP_SYMBOL (IC_RESULT (ic))->accuse ||
-           OP_SYMBOL (IC_RESULT (ic))->spildir ||
-#ifndef MCS251_RALLOC2_DISABLE_CALL_RESULT_SPILL_MATERIALIZATION
-           OP_SYMBOL (IC_RESULT (ic))->isspilt || IS_BIT (etype)))
-#else
-           IS_BIT (etype)))
-#endif
-         || IS_TRUE_SYMOP (IC_RESULT (ic))))
+  if (!assignResultGenerated && somethingReturned)
     {
       _G.accInUse++;
       aopOp (IC_RESULT (ic), ic, FALSE);
