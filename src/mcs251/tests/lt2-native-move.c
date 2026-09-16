@@ -576,6 +576,49 @@ lt2_volatile_reverse_wr8_store_guard (uint8_t input)
      !defined (LT2_REVERSE_STORE_RUNTIME))
 __data float lt2_reverse_wr8_load_source = 13.625f;
 volatile __data float lt2_volatile_reverse_wr8_load_source = 7.375f;
+__data uint8_t lt2_reverse_dr12_byte_source = UINT8_C (0x2d);
+__data uint16_t lt2_reverse_dr12_word_source = UINT16_C (0x1357);
+__data uint32_t lt2_reverse_dr12_load_source = UINT32_C (0x10203040);
+volatile __data uint8_t lt2_volatile_reverse_dr12_byte_source = UINT8_C (0x3c);
+volatile __data uint16_t lt2_volatile_reverse_dr12_word_source =
+  UINT16_C (0x2468);
+volatile __data uint32_t lt2_volatile_reverse_dr12_load_source =
+  UINT32_C (0x50607080);
+volatile __data uint8_t lt2_reverse_dr12_call_sink;
+volatile __xdata uint32_t lt2_reverse_dr12_snapshot_sink;
+
+void lt2_reverse_dr12_call_barrier (uint8_t value);
+
+#if defined (LT2_REVERSE_LOAD_RUNTIME)
+void __attribute__ ((noinline))
+lt2_reverse_dr12_call_barrier (uint8_t value)
+{
+  lt2_reverse_dr12_call_sink = value;
+}
+#endif
+
+uint32_t
+lt2_reverse_dr12_load (void)
+{
+  uint8_t byte_value = lt2_reverse_dr12_byte_source;
+  uint16_t word_value = lt2_reverse_dr12_word_source;
+  uint32_t dword_value = lt2_reverse_dr12_load_source;
+
+  lt2_reverse_dr12_snapshot_sink = dword_value;
+  lt2_reverse_dr12_call_barrier (byte_value);
+  return dword_value + word_value + byte_value;
+}
+
+uint32_t
+lt2_volatile_reverse_dr12_load_guard (void)
+{
+  uint8_t byte_value = lt2_volatile_reverse_dr12_byte_source;
+  uint16_t word_value = lt2_volatile_reverse_dr12_word_source;
+  uint32_t dword_value = lt2_volatile_reverse_dr12_load_source;
+
+  lt2_reverse_dr12_call_barrier (byte_value);
+  return dword_value + word_value + byte_value;
+}
 
 float
 lt2_reverse_wr8_load (void)
@@ -732,7 +775,10 @@ main (void)
 void
 main (void)
 {
-  if (lt2_reverse_wr8_load () != 81.75f ||
+  if (lt2_reverse_dr12_load () != UINT32_C (0x102043c4) ||
+      lt2_reverse_dr12_snapshot_sink != UINT32_C (0x10203040) ||
+      lt2_volatile_reverse_dr12_load_guard () != UINT32_C (0x50609524) ||
+      lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
     lt2_native_move_status = 0xee;
   else
