@@ -144,6 +144,221 @@ replace {
 	mov	dr4,%1
 } if notVolatile(%1)
 
+// Offset direct-memory operands spell the first byte as an explicit +0.
+// Keep the dword rule before its word subsets so DR4 is not split into two
+// independent stores or loads.
+replace {
+	mov	r4,(%1 + 0)
+	mov	r5,(%1 + 1)
+	mov	r6,(%1 + 2)
+	mov	r7,(%1 + 3)
+} by {
+	mov	dr4,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r2,(%1 + 0)
+	mov	r3,(%1 + 1)
+} by {
+	mov	wr2,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r4,(%1 + 0)
+	mov	r5,(%1 + 1)
+} by {
+	mov	wr4,%1
+} if notVolatile(%1)
+
+// Comparisons and other short-lived word values commonly use the frozen
+// R6/R7 tuple while retaining the generator's explicit +0 spelling.
+replace {
+	mov	r6,(%1 + 0)
+	mov	r7,(%1 + 1)
+} by {
+	mov	wr6,%1
+} if notVolatile(%1)
+
+// Three-byte pointers frequently leave their low WR6-sized suffix at direct
+// offsets +1/+2.  Preserve either generator visitation order and keep the
+// first (high) byte at +1 under the ABI's big-endian object layout.
+replace {
+	mov	r6,(%1 + 1)
+	mov	r7,(%1 + 2)
+} by {
+	mov	wr6,(%1 + 1)
+} if notVolatile(%1)
+
+replace {
+	mov	r7,(%1 + 2)
+	mov	r6,(%1 + 1)
+} by {
+	mov	wr6,(%1 + 1)
+} if notVolatile(%1)
+
+// R8/R9 are also part of the frozen allocator pool and form the legal WR8
+// tuple.  DR8 is intentionally not selected because its R10/R11 half aliases
+// B/ACC and is excluded from allocation.
+replace {
+	mov	r8,(%1 + 0)
+	mov	r9,(%1 + 1)
+} by {
+	mov	wr8,%1
+} if notVolatile(%1)
+
+// ralloc2 can place a dword in the already-approved R12..R15 bank.  The
+// byte generator writes an explicit +0 on the first byte for offset globals,
+// so match that form directly and select the native DR12 load.
+replace {
+	mov	r12,(%1 + 0)
+	mov	r13,(%1 + 1)
+	mov	r14,(%1 + 2)
+	mov	r15,(%1 + 3)
+} by {
+	mov	dr12,%1
+} if notVolatile(%1)
+
+// The same explicit +0 shape occurs for high-bank word tuples that remain
+// independent values rather than forming one dword.
+replace {
+	mov	r12,(%1 + 0)
+	mov	r13,(%1 + 1)
+} by {
+	mov	wr12,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r14,(%1 + 0)
+	mov	r15,(%1 + 1)
+} by {
+	mov	wr14,%1
+} if notVolatile(%1)
+
+// Four-byte assignments can visit the WR8 half from the low-significance
+// byte back to the high-significance byte.  Fold only that proven direct
+// source shape; DR8 remains unavailable because R10/R11 alias B/ACC.
+replace {
+	mov	r9,(%1 + 1)
+	mov	r8,%1
+} by {
+	mov	wr8,%1
+} if notVolatile(%1)
+
+// Mirror the high-bank load selection for direct stores.  Keep the dword
+// rule first so a four-byte tuple is not split into two word stores.
+replace {
+	mov	(%1 + 0),r4
+	mov	(%1 + 1),r5
+	mov	(%1 + 2),r6
+	mov	(%1 + 3),r7
+} by {
+	mov	%1,dr4
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r2
+	mov	(%1 + 1),r3
+} by {
+	mov	%1,wr2
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r4
+	mov	(%1 + 1),r5
+} by {
+	mov	%1,wr4
+} if notVolatile(%1)
+
+// The frozen R6/R7 allocator tuple also occurs in explicit-offset direct
+// stores.  Keep volatile destinations on the byte-at-a-time path.
+replace {
+	mov	(%1 + 0),r6
+	mov	(%1 + 1),r7
+} by {
+	mov	%1,wr6
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r6
+	mov	(%1 + 2),r7
+} by {
+	mov	(%1 + 1),wr6
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 2),r7
+	mov	(%1 + 1),r6
+} by {
+	mov	(%1 + 1),wr6
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r12
+	mov	(%1 + 1),r13
+	mov	(%1 + 2),r14
+	mov	(%1 + 3),r15
+} by {
+	mov	%1,dr12
+} if notVolatile(%1)
+
+// Call results can reach the frozen R12..R15 tuple before saved registers
+// are restored, which makes the generator store the low byte first.  Match
+// that reverse visitation order as one big-endian native dword store.
+replace {
+	mov	(%1 + 3),r15
+	mov	(%1 + 2),r14
+	mov	(%1 + 1),r13
+	mov	%1,r12
+} by {
+	mov	%1,dr12
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r8
+	mov	(%1 + 1),r9
+} by {
+	mov	%1,wr8
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r12
+	mov	(%1 + 1),r13
+} by {
+	mov	%1,wr12
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r14
+	mov	(%1 + 1),r15
+} by {
+	mov	%1,wr14
+} if notVolatile(%1)
+
+// High-register word values can also be visited from the low-significance
+// byte back to the high-significance byte.  Preserve that generated order
+// while folding only non-volatile direct destinations.  Keep these rules
+// after the wider reverse-order DR12 tuple above so it is not split.
+replace {
+	mov	(%1 + 1),r9
+	mov	%1,r8
+} by {
+	mov	%1,wr8
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r13
+	mov	%1,r12
+} by {
+	mov	%1,wr12
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r15
+	mov	%1,r14
+} by {
+	mov	%1,wr14
+} if notVolatile(%1)
+
 replace {
 	mov	%1,wr0
 	mov	(%1 + 2),wr2
@@ -171,6 +386,30 @@ replace {
 } by {
 	mov	%1,dr4
 } if notVolatile(%1)
+
+// ralloc2 initializes a big-endian word tuple low byte first.  Fold the
+// already-frozen high-register tuples into the native immediate WR form;
+// keep this literal-only so relocatable byte expressions remain untouched.
+replace {
+	mov	r9,#%1
+	mov	r8,#%2
+} by {
+	mov	wr8,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r13,#%1
+	mov	r12,#%2
+} by {
+	mov	wr12,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r15,#%1
+	mov	r14,#%2
+} by {
+	mov	wr14,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
 
 // MOVH writes the high word of a native dword register.  With the big-endian
 // register tuple this is also the C scalar's high word.
@@ -191,6 +430,36 @@ replace {
 } by {
 	movh	dr4,#((%2 << 8) | %1)
 }
+
+// Keep these low-register immediate folds after the wider MOVH patterns so
+// their leading zero-initialization pairs cannot hide a native MOVH match.
+replace {
+	mov	r1,#%1
+	mov	r0,#%2
+} by {
+	mov	wr0,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r3,#%1
+	mov	r2,#%2
+} by {
+	mov	wr2,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r5,#%1
+	mov	r4,#%2
+} by {
+	mov	wr4,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r7,#%1
+	mov	r6,#%2
+} by {
+	mov	wr6,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
 
 // Logical operations can use native words once both the register tuple and
 // the memory operand are in big-endian order.  A is required to be dead
@@ -490,6 +759,27 @@ replace {
 // 	ejmp	%1
 // 	;
 // } if optimizeReturn(), notSame(%1 '_longjmp'), labelRefCount(%2 0)
+
+// genCall now emits EJMP only after proving that the current function has no
+// stack frame, stack parameters, bank switch, critical/callee-save epilogue,
+// or result conversion and that this call flows directly to the return label.
+// Once the return label is also unreferenced, its ERET is unreachable and may
+// be removed.  Keep the old generic ECALL matcher disabled: only the backend's
+// per-call proof is allowed to introduce this tail jump.
+replace {
+	ejmp	%1
+	eret
+} by {
+	ejmp	%1
+} if optimizeReturn()
+
+replace {
+	ejmp	%1
+%2:
+	eret
+} by {
+	ejmp	%1
+} if optimizeReturn(), labelRefCount(%2 0)
 
 // === MCS251 code-size optimizations ===
 

@@ -22,10 +22,16 @@ from pathlib import Path
 
 
 SELECTED_BASELINES = {
-    "probe-small": "60c67ced1b28443f8e9b7918f8446cefe7d9e21bf0cbb1e19f28a9aa0cbbb8b4",
-    "probe-large": "323a63123adfa446043ded4fdf8f284c817307f36dcf42f8a2ab8984d0c0ab0e",
-    "probe-stack-auto": "852d439d4d8d7cf374027f0393015d3e3f23e5b63b4007b08aabbd43a780e096",
-    "probe-call24": "9ed02d84f26266b6232c5afa77cd6618a09224f90c27a95dfd4742ee281b69a4",
+    # LT-2 deliberately changes only post-allocation instruction selection:
+    # native WR/DR loads and stores (including reverse-order DR12 stores) plus
+    # bounded literal initializations affect the baseline probe, while the
+    # proved direct tail jump affects callprobe.
+    # Keep hashing the complete output so any unrelated allocation/codegen
+    # drift still fails closed.
+    "probe-small": "821889f48ff86f28c934c4a1afe20568553dab481de267ae13d309f6f462e2f3",
+    "probe-large": "474c428eca66c0d402f58fee2b38be60d5887b3cf9f605cbda5371a9972041f7",
+    "probe-stack-auto": "b8e5e045f84834fd5cef007997d15b4c095cd9979b78117893bfa0fecc029cfc",
+    "probe-call24": "30a426858ee65b549696f3bdc83304f5b8529f227ca1eb0fd7df8a3e1f819b69",
 }
 
 VERSION_LINE = re.compile(r"^; Version (\S+ \S+).*$", re.M)

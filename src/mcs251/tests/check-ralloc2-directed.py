@@ -49,6 +49,7 @@ from pathlib import Path
 
 STATUS_AT = 0x30
 EXTRAS_STATUS_AT = 0x010100
+LT2_NATIVE_MOVE_STATUS_AT = 0x010100
 STEPS = 1000000
 
 
@@ -328,6 +329,7 @@ def main():
     ap.add_argument("--spill-copy-source", required=True, type=Path)
     ap.add_argument("--ckd-add-source", required=True, type=Path)
     ap.add_argument("--printf-large-source", required=True, type=Path)
+    ap.add_argument("--native-move-source", required=True, type=Path)
     args = ap.parse_args()
 
     for tool in (args.sdcc, args.s51, args.ralloc2_source,
@@ -336,7 +338,7 @@ def main():
                  args.call_source, args.pressure_source, args.wide_source,
                  args.phase2a_source, args.spill_copy_source,
                  args.ckd_add_source,
-                 args.printf_large_source):
+                 args.printf_large_source, args.native_move_source):
         if not tool.exists():
             raise AssertionError(f"missing input: {tool}")
     args.sdcc = args.sdcc.resolve()
@@ -353,6 +355,7 @@ def main():
     args.spill_copy_source = args.spill_copy_source.resolve()
     args.ckd_add_source = args.ckd_add_source.resolve()
     args.printf_large_source = args.printf_large_source.resolve()
+    args.native_move_source = args.native_move_source.resolve()
 
     variants = [
         ("model-small", ["--model-small"]),
@@ -360,26 +363,42 @@ def main():
         ("stack-auto", ["--stack-auto"]),
     ]
     fixtures = [
-        ("baseline", args.baseline_source, "0x38", STATUS_AT, "iram"),
+        ("baseline", args.baseline_source, "0x38", STATUS_AT, "iram", ()),
         # extras carries nine independent stress shapes.  Keep its verdict in
         # XDATA so the small model can use the complete post-bit-bank DATA
         # window; reserving 0x30..0x37 forced a structural OSEG overflow once
         # the four libraries were correctly rebuilt with the current backend.
-        ("extras", args.extras_source, "0x30", EXTRAS_STATUS_AT, "xdata"),
-        ("aggregate", args.aggregate_source, "0x38", STATUS_AT, "iram"),
+        ("extras", args.extras_source, "0x30", EXTRAS_STATUS_AT, "xdata", ()),
+        ("aggregate", args.aggregate_source, "0x38", STATUS_AT, "iram", ()),
+        ("lt2-native-move", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_NATIVE_MOVE_RUNTIME",)),
+        ("lt2-volatile-load", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_VOLATILE_LOAD_RUNTIME",)),
+        ("lt2-pointer-move", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_POINTER_MOVE_RUNTIME",)),
+        ("lt2-reverse-store", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_REVERSE_STORE_RUNTIME",)),
+        ("lt2-reverse-load", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_REVERSE_LOAD_RUNTIME",)),
     ]
 
     with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
         tdp = Path(td)
         directed = build_directed_sdcc(args.ralloc2_source, args.sdcc, tdp)
 
-        for name, source, data_loc, status_at, status_space in fixtures:
+        for (name, source, data_loc, status_at, status_space,
+             fixture_flags) in fixtures:
             stem = f"fx-{name}"
             shutil.copy(source, tdp / f"{stem}.c")
             for model, flags in variants:
                 ihx = tdp / f"{stem}-{model}.ihx"
                 completed = run(
-                    [str(directed), "-mmcs251", *flags,
+                    [str(directed), "-mmcs251", *flags, *fixture_flags,
                      "--data-loc", data_loc, "-o", str(ihx),
                      str(tdp / f"{stem}.c")], cwd=tdp / "bin")
                 output = completed.stdout + completed.stderr
