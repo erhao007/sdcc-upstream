@@ -246,6 +246,16 @@ replace {
 	mov	dr12,%1
 } if notVolatile(%1)
 
+// A word kept in the top allocator pair can be visited from its low byte back
+// to its high byte.  Keep this after the wider DR12 rule and retain separate
+// reads for volatile sources.
+replace {
+	mov	r15,(%1 + 1)
+	mov	r14,%1
+} by {
+	mov	wr14,%1
+} if notVolatile(%1)
+
 // Four-byte assignments can visit the WR8 half from the low-significance
 // byte back to the high-significance byte.  Fold only that proven direct
 // source shape; DR8 remains unavailable because R10/R11 alias B/ACC.

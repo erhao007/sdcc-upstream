@@ -271,6 +271,23 @@ def selected_reverse_dr12_load_bytes(listing, native):
     return len(matches), sum(matches)
 
 
+def selected_reverse_wr14_load_bytes(listing, native):
+    if native:
+        pattern = re.compile(
+            r"^mov[ \t]+wr14,[ \t]*_lt2_reverse_wr14_load_PARM_4$",
+            re.IGNORECASE,
+        )
+    else:
+        pattern = re.compile(
+            r"^mov[ \t]+r(?:14|15),[^;]*"
+            r"_lt2_reverse_wr14_load_PARM_4",
+            re.IGNORECASE,
+        )
+    matches = [size for size, instruction in listed_instructions(listing)
+               if pattern.search(instruction)]
+    return len(matches), sum(matches)
+
+
 def selected_explicit_low_load_bytes(listing, native):
     if native:
         pattern = re.compile(
@@ -713,6 +730,16 @@ def main():
             native_move_assembly["stack-optimized"],
             "lt2_volatile_reverse_dr12_load_guard",
         )
+        optimized_reverse_wr14_load = function_body(
+            optimized_native_move, "lt2_reverse_wr14_load"
+        )
+        baseline_reverse_wr14_load = function_body(
+            native_move_assembly["no-peep"], "lt2_reverse_wr14_load"
+        )
+        optimized_volatile_reverse_wr14_load = function_body(
+            optimized_native_move,
+            "lt2_volatile_reverse_wr14_load_guard",
+        )
         optimized_reverse_wr8_load = function_body(
             native_move_assembly["stack-optimized"],
             "lt2_reverse_wr8_load",
@@ -1023,6 +1050,68 @@ def main():
                     "volatile reverse-order DR12 load lost its byte-load "
                     f"tripwire (R{register} missing):\n"
                     f"{optimized_volatile_reverse_dr12_load}"
+                )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+wr14,[ \t]*"
+            r"_lt2_reverse_wr14_load_PARM_4[ \t]*$",
+            optimized_reverse_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not select the reverse-order native WR14 load:\n"
+                f"{optimized_reverse_wr14_load}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+r(?:14|15),[^;\n]*"
+            r"_lt2_reverse_wr14_load_PARM_4[ \t]*$",
+            optimized_reverse_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 reverse-order WR14 load left byte reads behind:\n"
+                f"{optimized_reverse_wr14_load}"
+            )
+        for offset, register in ((1, 15), (0, 14)):
+            address = (
+                r"_lt2_reverse_wr14_load_PARM_4" if offset == 0 else
+                r"\(_lt2_reverse_wr14_load_PARM_4[ \t]*\+[ \t]*1\)"
+            )
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{register},[ \t]*{address}[ \t]*$",
+                baseline_reverse_wr14_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "no-peep baseline lost its reverse-order WR14 byte-load "
+                    f"tripwire (R{register} missing):\n"
+                    f"{baseline_reverse_wr14_load}"
+                )
+        if re.search(
+            r"^[ \t]*mov[ \t]+wr14,[ \t]*"
+            r"_lt2_volatile_reverse_wr14_load_guard_PARM_4[ \t]*$",
+            optimized_volatile_reverse_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 reverse-order WR14 load crossed the volatile guard:\n"
+                f"{optimized_volatile_reverse_wr14_load}"
+            )
+        for offset, register in ((1, 15), (0, 14)):
+            address = (
+                r"_lt2_volatile_reverse_wr14_load_guard_PARM_4"
+                if offset == 0 else
+                r"\(_lt2_volatile_reverse_wr14_load_guard_PARM_4"
+                r"[ \t]*\+[ \t]*1\)"
+            )
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{register},[ \t]*{address}[ \t]*$",
+                optimized_volatile_reverse_wr14_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "volatile reverse-order WR14 load lost its byte-load "
+                    f"tripwire (R{register} missing):\n"
+                    f"{optimized_volatile_reverse_wr14_load}"
                 )
         if not re.search(
             r"^[ \t]*mov[ \t]+wr8,[ \t]*_lt2_reverse_wr8_load_source"
@@ -1762,6 +1851,31 @@ def main():
                 f"(-{reverse_dr12_load_saved})"
             )
 
+        reverse_wr14_load_native_count, reverse_wr14_load_native_bytes = (
+            selected_reverse_wr14_load_bytes(
+                native_move_listing["optimized"], True
+            )
+        )
+        reverse_wr14_load_byte_count, reverse_wr14_load_byte_bytes = (
+            selected_reverse_wr14_load_bytes(
+                native_move_listing["no-peep"], False
+            )
+        )
+        reverse_wr14_load_saved = (
+            reverse_wr14_load_byte_bytes - reverse_wr14_load_native_bytes
+        )
+        if (reverse_wr14_load_native_count, reverse_wr14_load_byte_count,
+            reverse_wr14_load_byte_bytes, reverse_wr14_load_native_bytes,
+            reverse_wr14_load_saved) != (1, 2, 6, 3, 3):
+            raise AssertionError(
+                "LT-2 reverse-order WR14 load delta changed: "
+                f"count {reverse_wr14_load_byte_count}->"
+                f"{reverse_wr14_load_native_count}, bytes "
+                f"{reverse_wr14_load_byte_bytes}->"
+                f"{reverse_wr14_load_native_bytes} "
+                f"(-{reverse_wr14_load_saved})"
+            )
+
         low_native_count, low_native_bytes = selected_explicit_low_load_bytes(
             native_move_listing["optimized"], True
         )
@@ -2000,6 +2114,10 @@ def main():
             f"{reverse_dr12_load_byte_bytes}->"
             f"{reverse_dr12_load_native_bytes} bytes "
             f"(-{reverse_dr12_load_saved})"
+            f"; reverse-order WR14 load "
+            f"{reverse_wr14_load_byte_bytes}->"
+            f"{reverse_wr14_load_native_bytes} bytes "
+            f"(-{reverse_wr14_load_saved})"
         )
 
         if not HIGH_MCS251_REGISTER.search(assembly["mcs251"]):
