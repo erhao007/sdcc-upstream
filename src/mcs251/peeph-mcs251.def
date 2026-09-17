@@ -256,6 +256,13 @@ replace {
 	mov	wr14,%1
 } if notVolatile(%1)
 
+replace {
+	mov	r13,(%1 + 1)
+	mov	r12,%1
+} by {
+	mov	wr12,%1
+} if notVolatile(%1)
+
 // Four-byte assignments can visit the WR8 half from the low-significance
 // byte back to the high-significance byte.  Fold only that proven direct
 // source shape; DR8 remains unavailable because R10/R11 alias B/ACC.
