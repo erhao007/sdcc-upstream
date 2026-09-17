@@ -416,6 +416,16 @@ replace {
 	mov	%1,dr4
 } if notVolatile(%1)
 
+// A live word copied from the top allocator pair into WR4 is emitted from
+// its low byte back to its high byte.  Both tuples are disjoint, so preserve
+// the value with one native register-pair move.
+replace {
+	mov	r5,r15
+	mov	r4,r14
+} by {
+	mov	wr4,wr14
+}
+
 // ralloc2 initializes a big-endian word tuple low byte first.  Fold the
 // already-frozen high-register tuples into the native immediate WR form;
 // keep this literal-only so relocatable byte expressions remain untouched.

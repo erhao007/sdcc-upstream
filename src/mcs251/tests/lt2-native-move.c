@@ -587,6 +587,10 @@ volatile __data uint32_t lt2_volatile_reverse_dr12_load_source =
   UINT32_C (0x50607080);
 volatile __data uint16_t lt2_volatile_reverse_wr12_load_source =
   UINT16_C (0xa3b4);
+__xdata uint16_t lt2_reverse_wr4_register_copy_source[4] = {
+  UINT16_C (0x0123), UINT16_C (0x1234),
+  UINT16_C (0x2345), UINT16_C (0x3456)
+};
 volatile __data uint8_t lt2_reverse_dr12_call_sink;
 volatile __xdata uint32_t lt2_reverse_dr12_snapshot_sink;
 
@@ -692,6 +696,26 @@ lt2_volatile_reverse_wr12_load_guard (uint8_t input)
     }
 
   return value0 + value1 + value2 + value3 + value4;
+}
+
+uint16_t
+lt2_reverse_wr4_register_copy (uint8_t count)
+{
+  uint8_t index;
+  uint8_t seen = 0;
+  uint16_t previous = 0;
+
+  for (index = 0; index < count; ++index)
+    {
+      uint16_t current = lt2_reverse_wr4_register_copy_source[index];
+
+      if (seen && current <= previous)
+        return UINT16_C (0xffff);
+      previous = current;
+      seen = 1;
+    }
+
+  return previous;
 }
 
 float
@@ -869,6 +893,7 @@ main (void)
       lt2_volatile_reverse_wr14_results[3] != UINT16_C (0) ||
       lt2_reverse_wr12_load (2) != UINT16_C (0xb47c) ||
       lt2_volatile_reverse_wr12_load_guard (2) != UINT16_C (0xabda) ||
+      lt2_reverse_wr4_register_copy (4) != UINT16_C (0x3456) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
     lt2_native_move_status = 0xee;
