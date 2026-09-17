@@ -587,6 +587,17 @@ volatile __data uint32_t lt2_volatile_reverse_dr12_load_source =
 volatile __data uint8_t lt2_reverse_dr12_call_sink;
 volatile __xdata uint32_t lt2_reverse_dr12_snapshot_sink;
 
+#if defined (LT2_REVERSE_LOAD_RUNTIME)
+__xdata uint16_t lt2_reverse_wr14_results[4] = {
+  UINT16_C (2), UINT16_C (2), UINT16_C (2), UINT16_C (2)
+};
+__xdata uint16_t lt2_volatile_reverse_wr14_results[4] = {
+  UINT16_C (2), UINT16_C (2), UINT16_C (2), UINT16_C (2)
+};
+const __xdata float lt2_reverse_wr14_left[4] = {5.0f, 1.0f, 3.0f, 5.0f};
+const __xdata float lt2_reverse_wr14_right[4] = {2.0f, 4.0f, 3.0f, 0.0f};
+#endif
+
 void lt2_reverse_dr12_call_barrier (uint8_t value);
 
 #if defined (LT2_REVERSE_LOAD_RUNTIME)
@@ -618,6 +629,24 @@ lt2_volatile_reverse_dr12_load_guard (void)
 
   lt2_reverse_dr12_call_barrier (byte_value);
   return dword_value + word_value + byte_value;
+}
+
+void
+lt2_reverse_wr14_load (uint16_t *destination, const float *left,
+                       const float *right, uint16_t count)
+{
+  while (count--)
+    *destination++ = *left++ == *right++;
+}
+
+void
+lt2_volatile_reverse_wr14_load_guard (uint16_t *destination,
+                                      const float *left,
+                                      const float *right,
+                                      volatile uint16_t count)
+{
+  while (count--)
+    *destination++ = *left++ == *right++;
 }
 
 float
@@ -775,9 +804,24 @@ main (void)
 void
 main (void)
 {
+  lt2_reverse_wr14_load (lt2_reverse_wr14_results,
+                         lt2_reverse_wr14_left,
+                         lt2_reverse_wr14_right, UINT16_C (4));
+  lt2_volatile_reverse_wr14_load_guard (
+    lt2_volatile_reverse_wr14_results, lt2_reverse_wr14_left,
+    lt2_reverse_wr14_right, UINT16_C (4));
+
   if (lt2_reverse_dr12_load () != UINT32_C (0x102043c4) ||
       lt2_reverse_dr12_snapshot_sink != UINT32_C (0x10203040) ||
       lt2_volatile_reverse_dr12_load_guard () != UINT32_C (0x50609524) ||
+      lt2_reverse_wr14_results[0] != UINT16_C (0) ||
+      lt2_reverse_wr14_results[1] != UINT16_C (0) ||
+      lt2_reverse_wr14_results[2] != UINT16_C (1) ||
+      lt2_reverse_wr14_results[3] != UINT16_C (0) ||
+      lt2_volatile_reverse_wr14_results[0] != UINT16_C (0) ||
+      lt2_volatile_reverse_wr14_results[1] != UINT16_C (0) ||
+      lt2_volatile_reverse_wr14_results[2] != UINT16_C (1) ||
+      lt2_volatile_reverse_wr14_results[3] != UINT16_C (0) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
     lt2_native_move_status = 0xee;
