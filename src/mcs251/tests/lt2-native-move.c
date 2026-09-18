@@ -591,6 +591,10 @@ __xdata uint16_t lt2_reverse_wr4_register_copy_source[4] = {
   UINT16_C (0x0123), UINT16_C (0x1234),
   UINT16_C (0x2345), UINT16_C (0x3456)
 };
+__xdata uint16_t lt2_reverse_wr6_register_copy_source[4] = {
+  UINT16_C (0x0123), UINT16_C (0x1234),
+  UINT16_C (0x2345), UINT16_C (0x3456)
+};
 volatile __data uint8_t lt2_reverse_dr12_call_sink;
 volatile __xdata uint32_t lt2_reverse_dr12_snapshot_sink;
 
@@ -713,6 +717,29 @@ lt2_reverse_wr4_register_copy (uint8_t count)
         return UINT16_C (0xffff);
       previous = current;
       seen = 1;
+    }
+
+  return previous;
+}
+
+uint16_t
+lt2_reverse_wr6_register_copy (void)
+{
+  uint8_t index;
+  uint8_t pressure0 = 1;
+  uint8_t pressure1 = 2;
+  uint16_t previous = 0;
+
+  for (index = 0; index < 4; ++index)
+    {
+      uint16_t current = lt2_reverse_wr6_register_copy_source[index];
+
+      /* Keep the allocator pressure shape that exposes WR6<-WR14. */
+      pressure0 += (uint8_t) current;
+      pressure1 ^= (uint8_t) current;
+      if (index && current <= previous)
+        return UINT16_C (0xffff);
+      previous = current;
     }
 
   return previous;
@@ -894,6 +921,7 @@ main (void)
       lt2_reverse_wr12_load (2) != UINT16_C (0xb47c) ||
       lt2_volatile_reverse_wr12_load_guard (2) != UINT16_C (0xabda) ||
       lt2_reverse_wr4_register_copy (4) != UINT16_C (0x3456) ||
+      lt2_reverse_wr6_register_copy () != UINT16_C (0x3456) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
     lt2_native_move_status = 0xee;

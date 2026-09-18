@@ -426,6 +426,16 @@ replace {
 	mov	wr4,wr14
 }
 
+// The same reverse visitation order can leave a live word in WR6.  The
+// source and destination tuples are disjoint, so the native pair move is
+// equivalent to the two byte copies and preserves the ABI byte order.
+replace {
+	mov	r7,r15
+	mov	r6,r14
+} by {
+	mov	wr6,wr14
+}
+
 // ralloc2 initializes a big-endian word tuple low byte first.  Fold the
 // already-frozen high-register tuples into the native immediate WR form;
 // keep this literal-only so relocatable byte expressions remain untouched.
