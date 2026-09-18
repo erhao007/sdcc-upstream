@@ -327,6 +327,17 @@ def selected_reverse_wr6_register_copy_bytes(listing, native):
     return len(matches), sum(matches)
 
 
+def selected_reverse_wr12_register_copy_bytes(listing, native):
+    pattern = re.compile(
+        r"^mov[ \t]+wr12,[ \t]*wr14$" if native else
+        r"^mov[ \t]+r(?:12|13),[ \t]*r(?:14|15)$",
+        re.IGNORECASE,
+    )
+    matches = [size for size, instruction in listed_instructions(listing)
+               if pattern.search(instruction)]
+    return len(matches), sum(matches)
+
+
 def selected_explicit_low_load_bytes(listing, native):
     if native:
         pattern = re.compile(
@@ -1299,6 +1310,36 @@ def main():
                     f"missing):\n{baseline_reverse_wr6_register_copy}"
                 )
         if not re.search(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*wr14[ \t]*$",
+            optimized_reverse_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not select the reverse-order native WR12<-WR14 "
+                f"register copy:\n{optimized_reverse_wr14_load}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+r(?:12|13),[ \t]*r(?:14|15)[ \t]*$",
+            optimized_reverse_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 reverse-order WR12<-WR14 register copy left byte "
+                f"moves behind:\n{optimized_reverse_wr14_load}"
+            )
+        for destination, source in ((13, 15), (12, 14)):
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{destination},[ \t]*"
+                rf"r{source}[ \t]*$",
+                baseline_reverse_wr14_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "no-peep baseline lost its reverse-order WR12<-WR14 "
+                    f"register-copy tripwire (R{destination}<-R{source} "
+                    f"missing):\n{baseline_reverse_wr14_load}"
+                )
+        if not re.search(
             r"^[ \t]*mov[ \t]+wr8,[ \t]*_lt2_reverse_wr8_load_source"
             r"[ \t]*$",
             optimized_reverse_wr8_load,
@@ -2146,6 +2187,36 @@ def main():
                 f"(-{reverse_wr6_register_copy_saved})"
             )
 
+        reverse_wr12_register_copy_native_count, \
+            reverse_wr12_register_copy_native_bytes = (
+                selected_reverse_wr12_register_copy_bytes(
+                    native_move_listing["optimized"], True
+                )
+            )
+        reverse_wr12_register_copy_byte_count, \
+            reverse_wr12_register_copy_byte_bytes = (
+                selected_reverse_wr12_register_copy_bytes(
+                    native_move_listing["no-peep"], False
+                )
+            )
+        reverse_wr12_register_copy_saved = (
+            reverse_wr12_register_copy_byte_bytes -
+            reverse_wr12_register_copy_native_bytes
+        )
+        if (reverse_wr12_register_copy_native_count,
+            reverse_wr12_register_copy_byte_count,
+            reverse_wr12_register_copy_byte_bytes,
+            reverse_wr12_register_copy_native_bytes,
+            reverse_wr12_register_copy_saved) != (1, 2, 4, 2, 2):
+            raise AssertionError(
+                "LT-2 reverse-order WR12<-WR14 register-copy delta changed: "
+                f"count {reverse_wr12_register_copy_byte_count}->"
+                f"{reverse_wr12_register_copy_native_count}, bytes "
+                f"{reverse_wr12_register_copy_byte_bytes}->"
+                f"{reverse_wr12_register_copy_native_bytes} "
+                f"(-{reverse_wr12_register_copy_saved})"
+            )
+
         low_native_count, low_native_bytes = selected_explicit_low_load_bytes(
             native_move_listing["optimized"], True
         )
@@ -2399,7 +2470,11 @@ def main():
             f"WR6<-WR14 register copy "
             f"{reverse_wr6_register_copy_byte_bytes}->"
             f"{reverse_wr6_register_copy_native_bytes} bytes "
-            f"(-{reverse_wr6_register_copy_saved})"
+            f"(-{reverse_wr6_register_copy_saved}); reverse-order "
+            f"WR12<-WR14 register copy "
+            f"{reverse_wr12_register_copy_byte_bytes}->"
+            f"{reverse_wr12_register_copy_native_bytes} bytes "
+            f"(-{reverse_wr12_register_copy_saved})"
         )
 
         if not HIGH_MCS251_REGISTER.search(assembly["mcs251"]):
