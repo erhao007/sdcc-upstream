@@ -1109,6 +1109,29 @@ lt2_wr8_wr2_register_copy (uint8_t count)
 }
 
 uint16_t
+lt2_wr12_wr8_register_copy (uint8_t count)
+{
+  uint16_t pre = UINT16_C (0x2468);
+  uint16_t value0 = UINT16_C (0x1023);
+  uint16_t value1 = UINT16_C (0x4567);
+  uint16_t target = UINT16_C (0x1357);
+  uint16_t source = 0;
+  uint16_t value2 = UINT16_C (0x89ab);
+
+  while (count--)
+    {
+      source = lt2_wr4_wr12_register_copy_source[0];
+      target = source;
+      value0 += source;
+      value1 ^= source;
+      value2 += target;
+      pre += target;
+    }
+
+  return pre + value0 + value1 + value2 + source + target;
+}
+
+uint16_t
 lt2_wr6_wr12_register_copy (void)
 {
   uint16_t target = UINT16_C (0x2468);
@@ -1347,6 +1370,7 @@ main (void)
       lt2_wr14_wr2_register_copy (0) != UINT32_C (0x10204397) ||
       lt2_wr8_wr6_register_copy (2) != UINT16_C (0xa31b) ||
       lt2_wr8_wr2_register_copy (2) != UINT16_C (0x9968) ||
+      lt2_wr12_wr8_register_copy (2) != UINT16_C (0x0cb5) ||
       lt2_wr6_wr12_register_copy () != UINT16_C (0xe3c2) ||
       lt2_reverse_wr14_register_copy () != UINT16_C (46) ||
       lt2_reverse_wr8_load () != 81.75f ||
