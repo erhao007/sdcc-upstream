@@ -561,6 +561,16 @@ replace {
 	mov	wr14,wr6
 }
 
+// A wide shift path can also visit the lower WR6 tuple before copying it
+// into the disjoint WR14 tuple.  Preserve the same big-endian word with one
+// native register-pair move.
+replace {
+	mov	r14,r6
+	mov	r15,r7
+} by {
+	mov	wr14,wr6
+}
+
 // The low WR2 tuple can also be copied into the disjoint WR14 tuple in
 // high-byte-first order.  Preserve the same big-endian word with one move.
 replace {
