@@ -599,6 +599,13 @@ __xdata uint16_t lt2_wr4_wr12_register_copy_source[4] = {
   UINT16_C (0x0123), UINT16_C (0x1234),
   UINT16_C (0x2345), UINT16_C (0x3456)
 };
+#if defined (LT2_REVERSE_LOAD_RUNTIME)
+__xdata int lt2_wr2_wr12_register_copy_source[4] = {0, 1, 2, 3};
+__xdata uint8_t lt2_wr2_wr12_register_copy_index;
+#else
+__data int lt2_wr2_wr12_register_copy_source[4] = {0, 1, 2, 3};
+__data uint8_t lt2_wr2_wr12_register_copy_index;
+#endif
 __xdata int lt2_reverse_wr14_register_copy_values[13] = {
   11, 12, 46, 3, 2, 2, 3, 2, 1, 3, 2, 1, 2
 };
@@ -777,6 +784,45 @@ lt2_wr4_wr12_register_copy (void)
     }
 
   return previous + wide0 + wide1;
+}
+
+uint8_t
+lt2_wr2_wr12_register_copy (void)
+{
+  uint8_t niterations = 0;
+
+  for (;;)
+    {
+      int i;
+      int maximum;
+      int slot_guard = 0;
+
+      maximum = 0;
+
+      for (i = 0; i < 4; ++i)
+        {
+          slot_guard += i;
+          if (lt2_wr2_wr12_register_copy_source[i] > maximum)
+          {
+            maximum = lt2_wr2_wr12_register_copy_source[i];
+            lt2_wr2_wr12_register_copy_index = (uint8_t) i;
+          }
+        }
+
+      slot_guard ^= maximum;
+
+      if (maximum == 0)
+        break;
+      if (slot_guard == -1)
+        return 0xee;
+      lt2_wr2_wr12_register_copy_source[
+        lt2_wr2_wr12_register_copy_index] = 0;
+      ++niterations;
+      if (niterations > 4)
+        return 0xee;
+    }
+
+  return niterations;
 }
 
 uint16_t
@@ -983,6 +1029,7 @@ main (void)
       lt2_reverse_wr4_register_copy (4) != UINT16_C (0x3456) ||
       lt2_reverse_wr6_register_copy () != UINT16_C (0x3456) ||
       lt2_wr4_wr12_register_copy () != UINT16_C (0xe5ba) ||
+      lt2_wr2_wr12_register_copy () != UINT8_C (3) ||
       lt2_reverse_wr14_register_copy () != UINT16_C (46) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
