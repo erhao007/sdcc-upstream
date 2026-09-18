@@ -474,6 +474,15 @@ replace {
 	mov	wr4,wr12
 }
 
+// Normal-order high-bank copies can also target the frozen WR6 tuple.  The
+// source and destination pairs are disjoint and preserve the C byte order.
+replace {
+	mov	r7,r13
+	mov	r6,r12
+} by {
+	mov	wr6,wr12
+}
+
 // Keep the same normal-order high-bank copy available for the low WR2 tuple;
 // the source and destination pairs are disjoint and retain the C byte order.
 replace {
