@@ -667,6 +667,16 @@ replace {
 	mov	wr8,wr12
 }
 
+// The same high-bank word can be copied into WR8 from its high byte first.
+// The source and destination pairs are disjoint, so preserve the value with
+// one native register-pair move.
+replace {
+	mov	r8,r12
+	mov	r9,r13
+} by {
+	mov	wr8,wr12
+}
+
 // ralloc2 initializes a big-endian word tuple low byte first.  Fold the
 // already-frozen high-register tuples into the native immediate WR form;
 // keep this literal-only so relocatable byte expressions remain untouched.

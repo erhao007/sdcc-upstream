@@ -177,6 +177,7 @@ check: all
 		--high-first-source $(srcdir)/tests/lt2-high-first-wr14-wr4.c \
 		--high-first-wr12-wr6-source $(srcdir)/tests/lt2-high-first-wr12-wr6.c \
 		--high-first-wr12-wr14-source $(srcdir)/tests/lt2-high-first-wr12-wr14.c \
+		--high-first-wr8-wr12-source $(srcdir)/tests/lt2-high-first-wr8-wr12.c \
 		--low-first-wr14-wr2-source $(srcdir)/tests/lt2-low-first-wr14-wr2.c \
 		--low-first-wr14-wr6-source $(srcdir)/tests/lt2-low-first-wr14-wr6.c
 	$(PYTHON) $(srcdir)/tests/check-wide-shift-jump-table.py \
