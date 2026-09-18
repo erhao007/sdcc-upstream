@@ -53,6 +53,7 @@ LT2_NATIVE_MOVE_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
 LT2_LOW_FIRST_WR14_WR2_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR14_WR6_STATUS_AT = 0x010100
 STEPS = 1000000
 
 
@@ -428,6 +429,7 @@ def main():
     ap.add_argument("--high-first-source", type=Path)
     ap.add_argument("--high-first-wr12-wr6-source", type=Path)
     ap.add_argument("--low-first-wr14-wr2-source", type=Path)
+    ap.add_argument("--low-first-wr14-wr6-source", type=Path)
     args = ap.parse_args()
 
     tools = (args.sdcc, args.s51, args.ralloc2_source,
@@ -443,6 +445,8 @@ def main():
         tools += (args.high_first_wr12_wr6_source,)
     if args.low_first_wr14_wr2_source is not None:
         tools += (args.low_first_wr14_wr2_source,)
+    if args.low_first_wr14_wr6_source is not None:
+        tools += (args.low_first_wr14_wr6_source,)
     for tool in tools:
         if not tool.exists():
             raise AssertionError(f"missing input: {tool}")
@@ -469,6 +473,9 @@ def main():
     if args.low_first_wr14_wr2_source is not None:
         args.low_first_wr14_wr2_source = \
             args.low_first_wr14_wr2_source.resolve()
+    if args.low_first_wr14_wr6_source is not None:
+        args.low_first_wr14_wr6_source = \
+            args.low_first_wr14_wr6_source.resolve()
 
     variants = [
         ("model-small", ["--model-small"]),
@@ -516,6 +523,12 @@ def main():
             ("lt2-low-first-wr14-wr2", args.low_first_wr14_wr2_source,
              "0x38", LT2_LOW_FIRST_WR14_WR2_STATUS_AT, "xdata",
              ("-DLT2_LOW_FIRST_WR14_WR2_RUNTIME",))
+        )
+    if args.low_first_wr14_wr6_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr14-wr6", args.low_first_wr14_wr6_source,
+             "0x38", LT2_LOW_FIRST_WR14_WR6_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR14_WR6_RUNTIME",))
         )
 
     with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
@@ -568,6 +581,12 @@ def main():
                 "lt2_low_first_wr14_wr2", "mov wr14,wr2",
                 ("mov r14,r2", "mov r15,r3"),
                 "lt2-low-first-wr14-wr2")
+        if args.low_first_wr14_wr6_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr14_wr6_source, tdp,
+                "lt2_low_first_wr14_wr6", "mov wr14,wr6",
+                ("mov r14,r6", "mov r15,r7"),
+                "lt2-low-first-wr14-wr6")
 
         # Native-MUL exclusion tripwire.  The probe keeps two live dwords
         # in the two bank DR tuples.  With exclusion active, the product
