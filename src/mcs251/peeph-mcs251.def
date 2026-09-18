@@ -501,6 +501,16 @@ replace {
 	mov	wr12,wr2
 }
 
+// The high-byte-first order can also copy the frozen WR4 tuple into WR14.
+// The source and destination pairs are disjoint, so preserve the same word
+// with one native register-pair move.
+replace {
+	mov	r15,r5
+	mov	r14,r4
+} by {
+	mov	wr14,wr4
+}
+
 // A high-bank word can also be copied into the frozen WR4 tuple in the
 // generator's normal high-byte-first order.  The tuples are disjoint, so the
 // native word move preserves the same big-endian value.
