@@ -55,6 +55,7 @@ LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR14_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR12_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR2_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR2_WR8_STATUS_AT = 0x010100
 LT2_LOW_FIRST_WR14_WR2_STATUS_AT = 0x010100
 LT2_LOW_FIRST_WR14_WR6_STATUS_AT = 0x010100
 STEPS = 1000000
@@ -434,6 +435,7 @@ def main():
     ap.add_argument("--high-first-wr12-wr14-source", type=Path)
     ap.add_argument("--high-first-wr8-wr12-source", type=Path)
     ap.add_argument("--high-first-wr8-wr2-source", type=Path)
+    ap.add_argument("--low-first-wr2-wr8-source", type=Path)
     ap.add_argument("--low-first-wr14-wr2-source", type=Path)
     ap.add_argument("--low-first-wr14-wr6-source", type=Path)
     args = ap.parse_args()
@@ -455,6 +457,8 @@ def main():
         tools += (args.high_first_wr8_wr12_source,)
     if args.high_first_wr8_wr2_source is not None:
         tools += (args.high_first_wr8_wr2_source,)
+    if args.low_first_wr2_wr8_source is not None:
+        tools += (args.low_first_wr2_wr8_source,)
     if args.low_first_wr14_wr2_source is not None:
         tools += (args.low_first_wr14_wr2_source,)
     if args.low_first_wr14_wr6_source is not None:
@@ -491,6 +495,9 @@ def main():
     if args.high_first_wr8_wr2_source is not None:
         args.high_first_wr8_wr2_source = \
             args.high_first_wr8_wr2_source.resolve()
+    if args.low_first_wr2_wr8_source is not None:
+        args.low_first_wr2_wr8_source = \
+            args.low_first_wr2_wr8_source.resolve()
     if args.low_first_wr14_wr2_source is not None:
         args.low_first_wr14_wr2_source = \
             args.low_first_wr14_wr2_source.resolve()
@@ -556,6 +563,12 @@ def main():
             ("lt2-high-first-wr8-wr2", args.high_first_wr8_wr2_source,
              "0x38", LT2_HIGH_FIRST_WR8_WR2_STATUS_AT, "xdata",
              ("-DLT2_HIGH_FIRST_WR8_WR2_RUNTIME",))
+        )
+    if args.low_first_wr2_wr8_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr2-wr8", args.low_first_wr2_wr8_source,
+             "0x38", LT2_LOW_FIRST_WR2_WR8_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR2_WR8_RUNTIME",))
         )
     if args.low_first_wr14_wr2_source is not None:
         fixtures.append(
@@ -632,6 +645,12 @@ def main():
                 "lt2_high_first_wr8_wr2", "mov wr8,wr2",
                 ("mov r8,r2", "mov r9,r3"),
                 "lt2-high-first-wr8-wr2")
+        if args.low_first_wr2_wr8_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr2_wr8_source, tdp,
+                "lt2_low_first_wr2_wr8", "mov wr2,wr8",
+                ("mov r3,r9", "mov r2,r8"),
+                "lt2-low-first-wr2-wr8")
         if args.low_first_wr14_wr2_source is not None:
             check_pair_static(
                 directed, args.low_first_wr14_wr2_source, tdp,

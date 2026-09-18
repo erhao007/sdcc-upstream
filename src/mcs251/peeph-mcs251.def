@@ -667,6 +667,16 @@ replace {
 	mov	wr2,wr12
 }
 
+// A low-byte-first copy can also target the low WR2 tuple from the frozen
+// WR8 tuple.  The pairs are disjoint, so preserve the big-endian value with
+// one native register-pair move.
+replace {
+	mov	r3,r9
+	mov	r2,r8
+} by {
+	mov	wr2,wr8
+}
+
 // The same normal-order copy can target the frozen WR8 tuple.  R8/R9 and
 // R12/R13 are disjoint and retain the generator's big-endian byte order.
 replace {
