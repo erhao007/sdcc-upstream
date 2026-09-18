@@ -416,6 +416,16 @@ replace {
 	mov	%1,dr4
 } if notVolatile(%1)
 
+// A live word copied from the top allocator pair into the low WR2 tuple is
+// emitted from its high byte back to its low byte.  The tuples are disjoint,
+// so preserve the value with one native register-pair move.
+replace {
+	mov	r3,r15
+	mov	r2,r14
+} by {
+	mov	wr2,wr14
+}
+
 // A live word copied from the top allocator pair into WR4 is emitted from
 // its low byte back to its high byte.  Both tuples are disjoint, so preserve
 // the value with one native register-pair move.
