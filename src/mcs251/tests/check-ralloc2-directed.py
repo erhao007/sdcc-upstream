@@ -52,6 +52,7 @@ EXTRAS_STATUS_AT = 0x010100
 LT2_NATIVE_MOVE_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR14_WR2_STATUS_AT = 0x010100
 STEPS = 1000000
 
 
@@ -320,9 +321,9 @@ def listed_instructions(listing):
         yield len(encoded), match.group(2).strip()
 
 
-def selected_high_first_copy_bytes(listing, function_name, native_text,
-                                   byte_texts, native):
-    """Count an isolated high-byte-first copy in its own function."""
+def selected_pair_copy_bytes(listing, function_name, native_text,
+                             byte_texts, native):
+    """Count an isolated register-pair copy in its own function."""
     instruction_texts = {
         re.sub(r"\s+", "", text).lower()
         for text in ((native_text,) if native else byte_texts)
@@ -359,8 +360,8 @@ def selected_high_first_copy_bytes(listing, function_name, native_text,
     return len(matches), sum(matches)
 
 
-def check_high_first_static(directed, source, workspace, function_name,
-                            native_text, byte_texts, label):
+def check_pair_static(directed, source, workspace, function_name,
+                      native_text, byte_texts, label):
     """Prove a new rule changes only its isolated byte-copy sequence."""
     copied = workspace / f"{label}.c"
     shutil.copy(source, copied)
@@ -371,8 +372,8 @@ def check_high_first_static(directed, source, workspace, function_name,
     ):
         outputs = {}
         for suffix, extra in (("optimized", ()), ("no-peep", ("--no-peep",))):
-            asm = workspace / f"high-first-{model}-{suffix}.asm"
-            rel = workspace / f"high-first-{model}-{suffix}.rel"
+            asm = workspace / f"pair-{model}-{suffix}.asm"
+            rel = workspace / f"pair-{model}-{suffix}.rel"
             run_ok([
                 str(directed), "-mmcs251", *flags, *extra,
                 "--data-loc", "0x38", "-S", "-o", str(asm), str(copied)
@@ -382,7 +383,7 @@ def check_high_first_static(directed, source, workspace, function_name,
                 "--data-loc", "0x38", "-c", "-o", str(rel), str(copied)
             ], cwd=workspace / "bin")
             listing = rel.with_suffix(".lst")
-            outputs[suffix] = selected_high_first_copy_bytes(
+            outputs[suffix] = selected_pair_copy_bytes(
                 listing, function_name, native_text, byte_texts,
                 suffix == "optimized"
             )
@@ -426,6 +427,7 @@ def main():
     ap.add_argument("--native-move-source", required=True, type=Path)
     ap.add_argument("--high-first-source", type=Path)
     ap.add_argument("--high-first-wr12-wr6-source", type=Path)
+    ap.add_argument("--low-first-wr14-wr2-source", type=Path)
     args = ap.parse_args()
 
     tools = (args.sdcc, args.s51, args.ralloc2_source,
@@ -439,6 +441,8 @@ def main():
         tools += (args.high_first_source,)
     if args.high_first_wr12_wr6_source is not None:
         tools += (args.high_first_wr12_wr6_source,)
+    if args.low_first_wr14_wr2_source is not None:
+        tools += (args.low_first_wr14_wr2_source,)
     for tool in tools:
         if not tool.exists():
             raise AssertionError(f"missing input: {tool}")
@@ -462,6 +466,9 @@ def main():
     if args.high_first_wr12_wr6_source is not None:
         args.high_first_wr12_wr6_source = \
             args.high_first_wr12_wr6_source.resolve()
+    if args.low_first_wr14_wr2_source is not None:
+        args.low_first_wr14_wr2_source = \
+            args.low_first_wr14_wr2_source.resolve()
 
     variants = [
         ("model-small", ["--model-small"]),
@@ -504,6 +511,12 @@ def main():
              "0x38", LT2_HIGH_FIRST_WR12_WR6_STATUS_AT, "xdata",
              ("-DLT2_HIGH_FIRST_WR12_WR6_RUNTIME",))
         )
+    if args.low_first_wr14_wr2_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr14-wr2", args.low_first_wr14_wr2_source,
+             "0x38", LT2_LOW_FIRST_WR14_WR2_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR14_WR2_RUNTIME",))
+        )
 
     with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
         tdp = Path(td)
@@ -538,17 +551,23 @@ def main():
                       f"0x55; sha256={sha256(ihx)})")
 
         if args.high_first_source is not None:
-            check_high_first_static(
+            check_pair_static(
                 directed, args.high_first_source, tdp,
                 "lt2_high_first_wr14_wr4", "mov wr14,wr4",
                 ("mov r14,r4", "mov r15,r5"),
                 "lt2-high-first-wr14-wr4")
         if args.high_first_wr12_wr6_source is not None:
-            check_high_first_static(
+            check_pair_static(
                 directed, args.high_first_wr12_wr6_source, tdp,
                 "lt2_high_first_wr12_wr6", "mov wr12,wr6",
                 ("mov r12,r6", "mov r13,r7"),
                 "lt2-high-first-wr12-wr6")
+        if args.low_first_wr14_wr2_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr14_wr2_source, tdp,
+                "lt2_low_first_wr14_wr2", "mov wr14,wr2",
+                ("mov r14,r2", "mov r15,r3"),
+                "lt2-low-first-wr14-wr2")
 
         # Native-MUL exclusion tripwire.  The probe keeps two live dwords
         # in the two bank DR tuples.  With exclusion active, the product
