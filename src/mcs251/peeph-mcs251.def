@@ -541,6 +541,15 @@ replace {
 	mov	wr14,wr6
 }
 
+// The low WR2 tuple can also be copied into the disjoint WR14 tuple in
+// high-byte-first order.  Preserve the same big-endian word with one move.
+replace {
+	mov	r15,r3
+	mov	r14,r2
+} by {
+	mov	wr14,wr2
+}
+
 // A high-bank word can also be copied into the frozen WR4 tuple in the
 // generator's normal high-byte-first order.  The tuples are disjoint, so the
 // native word move preserves the same big-endian value.

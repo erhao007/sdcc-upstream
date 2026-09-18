@@ -28,9 +28,9 @@ SELECTED_BASELINES = {
     # proved direct tail jump affects callprobe.
     # Keep hashing the complete output so any unrelated allocation/codegen
     # drift still fails closed.
-    "probe-small": "821889f48ff86f28c934c4a1afe20568553dab481de267ae13d309f6f462e2f3",
-    "probe-large": "474c428eca66c0d402f58fee2b38be60d5887b3cf9f605cbda5371a9972041f7",
-    "probe-stack-auto": "944f19123cca1744e1fb91f6344ae2712574b857ff520774b2dcd6765f8e0693",
+    "probe-small": "5839dc6d3bceec07c60c05cd5057ca22457c239ea685ad39c9f798af2db30a1e",
+    "probe-large": "57b5f69e90c26a652f222a54ee5be7854036150270c8c3395f6b88d7fd9dbfe0",
+    "probe-stack-auto": "354030989a30e5bc67da7f759bff2338dcae9c940cbea6ce1900ec923da9c5f7",
     "probe-call24": "30a426858ee65b549696f3bdc83304f5b8529f227ca1eb0fd7df8a3e1f819b69",
 }
 
