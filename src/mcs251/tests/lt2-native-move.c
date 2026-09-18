@@ -595,6 +595,10 @@ __xdata uint16_t lt2_reverse_wr6_register_copy_source[4] = {
   UINT16_C (0x0123), UINT16_C (0x1234),
   UINT16_C (0x2345), UINT16_C (0x3456)
 };
+__xdata uint16_t lt2_wr4_wr12_register_copy_source[4] = {
+  UINT16_C (0x0123), UINT16_C (0x1234),
+  UINT16_C (0x2345), UINT16_C (0x3456)
+};
 __xdata int lt2_reverse_wr14_register_copy_values[13] = {
   11, 12, 46, 3, 2, 2, 3, 2, 1, 3, 2, 1, 2
 };
@@ -747,6 +751,32 @@ lt2_reverse_wr6_register_copy (void)
     }
 
   return previous;
+}
+
+uint16_t
+lt2_wr4_wr12_register_copy (void)
+{
+  uint8_t index;
+  uint8_t pressure0 = 1;
+  uint8_t pressure1 = 2;
+  uint16_t previous = 0;
+  uint16_t wide0 = UINT16_C (0x1122);
+  uint16_t wide1 = UINT16_C (0x3344);
+
+  for (index = 0; index < 4; ++index)
+    {
+      uint16_t current = lt2_wr4_wr12_register_copy_source[index];
+
+      pressure0 += (uint8_t) current;
+      pressure1 ^= (uint8_t) current;
+      wide0 += current;
+      wide1 += (uint16_t) pressure0;
+      if (index && current <= previous)
+        return UINT16_C (0xffff);
+      previous = current;
+    }
+
+  return previous + wide0 + wide1;
 }
 
 uint16_t
@@ -952,6 +982,7 @@ main (void)
       lt2_volatile_reverse_wr12_load_guard (2) != UINT16_C (0xabda) ||
       lt2_reverse_wr4_register_copy (4) != UINT16_C (0x3456) ||
       lt2_reverse_wr6_register_copy () != UINT16_C (0x3456) ||
+      lt2_wr4_wr12_register_copy () != UINT16_C (0xe5ba) ||
       lt2_reverse_wr14_register_copy () != UINT16_C (46) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
