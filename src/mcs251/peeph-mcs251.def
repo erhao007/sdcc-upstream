@@ -474,6 +474,15 @@ replace {
 	mov	wr2,wr12
 }
 
+// The same normal-order copy can target the frozen WR8 tuple.  R8/R9 and
+// R12/R13 are disjoint and retain the generator's big-endian byte order.
+replace {
+	mov	r9,r13
+	mov	r8,r12
+} by {
+	mov	wr8,wr12
+}
+
 // ralloc2 initializes a big-endian word tuple low byte first.  Fold the
 // already-frozen high-register tuples into the native immediate WR form;
 // keep this literal-only so relocatable byte expressions remain untouched.
