@@ -50,6 +50,7 @@ from pathlib import Path
 STATUS_AT = 0x30
 EXTRAS_STATUS_AT = 0x010100
 LT2_NATIVE_MOVE_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_STATUS_AT = 0x010100
 STEPS = 1000000
 
 
@@ -304,6 +305,95 @@ def simulate(s51, ihx_path, expected_xdata=None, require_status=True,
     return status, bytes_dump
 
 
+def listed_instructions(listing):
+    """Yield (encoded-byte-count, instruction) pairs from an ASxxxx list."""
+    line_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+(.*?)[ \t]+"
+        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+    )
+    for line in listing.read_text(errors="replace").splitlines():
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        encoded = re.findall(r"[0-9A-Fa-f]{2}", match.group(1))
+        yield len(encoded), match.group(2).strip()
+
+
+def selected_high_first_copy_bytes(listing, native):
+    """Count the isolated high-byte-first copy in its own function."""
+    instruction = re.compile(
+        r"^mov[ \t]+wr14,[ \t]*wr4$" if native else
+        r"^mov[ \t]+(?:r14,[ \t]*r4|r15,[ \t]*r5)$",
+        re.IGNORECASE,
+    )
+    line_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+(.*?)[ \t]+"
+        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+    )
+    label_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+[0-9]+[ \t]+"
+        r"_[A-Za-z][A-Za-z0-9_]*:[ \t]*$"
+    )
+    function_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+[0-9]+[ \t]+"
+        r"_lt2_high_first_wr14_wr4:[ \t]*$"
+    )
+    in_function = False
+    matches = []
+    for line in listing.read_text(errors="replace").splitlines():
+        if function_pattern.match(line):
+            in_function = True
+            continue
+        if in_function and label_pattern.match(line):
+            break
+        if not in_function:
+            continue
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        encoded = re.findall(r"[0-9A-Fa-f]{2}", match.group(1))
+        if instruction.search(match.group(2).strip()):
+            matches.append(len(encoded))
+    return len(matches), sum(matches)
+
+
+def check_high_first_static(directed, source, workspace):
+    """Prove the new rule changes only the isolated byte-copy sequence."""
+    copied = workspace / "lt2-high-first-wr14-wr4.c"
+    shutil.copy(source, copied)
+    for model, flags in (
+        ("model-small", ("--model-small",)),
+        ("model-large", ("--model-large",)),
+        ("stack-auto", ("--stack-auto",)),
+    ):
+        outputs = {}
+        for suffix, extra in (("optimized", ()), ("no-peep", ("--no-peep",))):
+            asm = workspace / f"high-first-{model}-{suffix}.asm"
+            rel = workspace / f"high-first-{model}-{suffix}.rel"
+            run_ok([
+                str(directed), "-mmcs251", *flags, *extra,
+                "--data-loc", "0x38", "-S", "-o", str(asm), str(copied)
+            ], cwd=workspace / "bin")
+            run_ok([
+                str(directed), "-mmcs251", *flags, *extra,
+                "--data-loc", "0x38", "-c", "-o", str(rel), str(copied)
+            ], cwd=workspace / "bin")
+            listing = rel.with_suffix(".lst")
+            outputs[suffix] = selected_high_first_copy_bytes(
+                listing, suffix == "optimized"
+            )
+        if outputs["optimized"] != (1, 2) or outputs["no-peep"] != (2, 4):
+            raise AssertionError(
+                f"high-first WR14<-WR4 static delta changed for {model}: "
+                f"optimized={outputs['optimized']}, "
+                f"no-peep={outputs['no-peep']}"
+            )
+        print(
+            f"PASS lt2-high-first-wr14-wr4 [{model}] static "
+            f"no-peep 4->2 bytes"
+        )
+
+
 def map_symbol_address(map_path, symbol):
     match = re.search(rf"^[^\n]*?([0-9A-Fa-f]{{8}})\s+_?{re.escape(symbol)}\s",
                       map_path.read_text(errors="replace"), re.M)
@@ -330,15 +420,19 @@ def main():
     ap.add_argument("--ckd-add-source", required=True, type=Path)
     ap.add_argument("--printf-large-source", required=True, type=Path)
     ap.add_argument("--native-move-source", required=True, type=Path)
+    ap.add_argument("--high-first-source", type=Path)
     args = ap.parse_args()
 
-    for tool in (args.sdcc, args.s51, args.ralloc2_source,
+    tools = (args.sdcc, args.s51, args.ralloc2_source,
                  args.baseline_source, args.extras_source,
                  args.mulreg_source, args.aggregate_source,
                  args.call_source, args.pressure_source, args.wide_source,
                  args.phase2a_source, args.spill_copy_source,
                  args.ckd_add_source,
-                 args.printf_large_source, args.native_move_source):
+                 args.printf_large_source, args.native_move_source)
+    if args.high_first_source is not None:
+        tools += (args.high_first_source,)
+    for tool in tools:
         if not tool.exists():
             raise AssertionError(f"missing input: {tool}")
     args.sdcc = args.sdcc.resolve()
@@ -356,6 +450,8 @@ def main():
     args.ckd_add_source = args.ckd_add_source.resolve()
     args.printf_large_source = args.printf_large_source.resolve()
     args.native_move_source = args.native_move_source.resolve()
+    if args.high_first_source is not None:
+        args.high_first_source = args.high_first_source.resolve()
 
     variants = [
         ("model-small", ["--model-small"]),
@@ -386,6 +482,12 @@ def main():
          LT2_NATIVE_MOVE_STATUS_AT, "xdata",
          ("-DLT2_REVERSE_LOAD_RUNTIME",)),
     ]
+    if args.high_first_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr14-wr4", args.high_first_source, "0x38",
+             LT2_HIGH_FIRST_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR14_WR4_RUNTIME",))
+        )
 
     with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
         tdp = Path(td)
@@ -418,6 +520,9 @@ def main():
                 print(f"PASS {name} [{model}] via MT-1E Phase 2A ralloc2 callback "
                       "(compile+link+ucsim, "
                       f"0x55; sha256={sha256(ihx)})")
+
+        if args.high_first_source is not None:
+            check_high_first_static(directed, args.high_first_source, tdp)
 
         # Native-MUL exclusion tripwire.  The probe keeps two live dwords
         # in the two bank DR tuples.  With exclusion active, the product

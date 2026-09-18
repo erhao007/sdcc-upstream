@@ -511,6 +511,16 @@ replace {
 	mov	wr14,wr4
 }
 
+// A reentrant wide-value path can visit the same WR14<-WR4 tuple from the
+// high byte first.  The source and destination pairs are disjoint, so this
+// order is still an exact big-endian word copy and can use one native move.
+replace {
+	mov	r14,r4
+	mov	r15,r5
+} by {
+	mov	wr14,wr4
+}
+
 // The same high-byte-first order can copy the frozen WR4 tuple into WR8.
 // The source and destination pairs are disjoint, so preserve the word with
 // one native register-pair move.

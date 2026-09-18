@@ -173,7 +173,8 @@ check: all
 		--spill-copy-source $(srcdir)/tests/ralloc2-spill-copy-overlap.c \
 		--ckd-add-source $(top_srcdir)/device/lib/ckd_add.c \
 		--printf-large-source $(top_srcdir)/device/lib/printf_large.c \
-		--native-move-source $(srcdir)/tests/lt2-native-move.c
+		--native-move-source $(srcdir)/tests/lt2-native-move.c \
+		--high-first-source $(srcdir)/tests/lt2-high-first-wr14-wr4.c
 	$(PYTHON) $(srcdir)/tests/check-wide-shift-jump-table.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/large-switch.c
