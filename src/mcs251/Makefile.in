@@ -175,7 +175,8 @@ check: all
 		--printf-large-source $(top_srcdir)/device/lib/printf_large.c \
 		--native-move-source $(srcdir)/tests/lt2-native-move.c \
 		--high-first-source $(srcdir)/tests/lt2-high-first-wr14-wr4.c \
-		--high-first-wr12-wr6-source $(srcdir)/tests/lt2-high-first-wr12-wr6.c
+		--high-first-wr12-wr6-source $(srcdir)/tests/lt2-high-first-wr12-wr6.c \
+		--low-first-wr14-wr2-source $(srcdir)/tests/lt2-low-first-wr14-wr2.c
 	$(PYTHON) $(srcdir)/tests/check-wide-shift-jump-table.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/large-switch.c

@@ -570,6 +570,16 @@ replace {
 	mov	wr14,wr2
 }
 
+// A 64-bit shift path can visit the lower WR2 tuple before copying it into
+// the disjoint WR14 tuple.  Preserve the same big-endian word with one
+// native register-pair move.
+replace {
+	mov	r14,r2
+	mov	r15,r3
+} by {
+	mov	wr14,wr2
+}
+
 // A live word in the low WR6 tuple can be copied into the frozen WR8 tuple
 // in normal high-byte-first order.  The tuples are disjoint, so one native
 // word move preserves the same big-endian value.
