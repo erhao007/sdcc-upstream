@@ -349,6 +349,17 @@ def selected_reverse_wr14_register_copy_bytes(listing, native):
     return len(matches), sum(matches)
 
 
+def selected_wr4_wr12_register_copy_bytes(listing, native):
+    pattern = re.compile(
+        r"^mov[ \t]+wr4,[ \t]*wr12$" if native else
+        r"^mov[ \t]+r(?:4|5),[ \t]*r(?:12|13)$",
+        re.IGNORECASE,
+    )
+    matches = [size for size, instruction in listed_instructions(listing)
+               if pattern.search(instruction)]
+    return len(matches), sum(matches)
+
+
 def selected_explicit_low_load_bytes(listing, native):
     if native:
         pattern = re.compile(
@@ -831,6 +842,13 @@ def main():
         baseline_reverse_wr14_register_copy = function_body(
             native_move_assembly["no-peep"],
             "lt2_reverse_wr14_register_copy",
+        )
+        optimized_wr4_wr12_register_copy = function_body(
+            optimized_native_move, "lt2_wr4_wr12_register_copy"
+        )
+        baseline_wr4_wr12_register_copy = function_body(
+            native_move_assembly["no-peep"],
+            "lt2_wr4_wr12_register_copy",
         )
         optimized_reverse_wr8_load = function_body(
             native_move_assembly["stack-optimized"],
@@ -1386,6 +1404,36 @@ def main():
                     "no-peep baseline lost its reverse-order WR14<-WR12 "
                     f"register-copy tripwire (R{destination}<-R{source} "
                     f"missing):\n{baseline_reverse_wr14_register_copy}"
+                )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+wr4,[ \t]*wr12[ \t]*$",
+            optimized_wr4_wr12_register_copy,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not select the native WR4<-WR12 register copy:\n"
+                f"{optimized_wr4_wr12_register_copy}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+r(?:4|5),[ \t]*r(?:12|13)[ \t]*$",
+            optimized_wr4_wr12_register_copy,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 WR4<-WR12 register copy left byte moves behind:\n"
+                f"{optimized_wr4_wr12_register_copy}"
+            )
+        for destination, source in ((5, 13), (4, 12)):
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{destination},[ \t]*"
+                rf"r{source}[ \t]*$",
+                baseline_wr4_wr12_register_copy,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "no-peep baseline lost its WR4<-WR12 register-copy "
+                    f"tripwire (R{destination}<-R{source} missing):\n"
+                    f"{baseline_wr4_wr12_register_copy}"
                 )
         if not re.search(
             r"^[ \t]*mov[ \t]+wr8,[ \t]*_lt2_reverse_wr8_load_source"
@@ -2295,6 +2343,36 @@ def main():
                 f"(-{reverse_wr14_register_copy_saved})"
             )
 
+        wr4_wr12_register_copy_native_count, \
+            wr4_wr12_register_copy_native_bytes = (
+                selected_wr4_wr12_register_copy_bytes(
+                    native_move_listing["optimized"], True
+                )
+            )
+        wr4_wr12_register_copy_byte_count, \
+            wr4_wr12_register_copy_byte_bytes = (
+                selected_wr4_wr12_register_copy_bytes(
+                    native_move_listing["no-peep"], False
+                )
+            )
+        wr4_wr12_register_copy_saved = (
+            wr4_wr12_register_copy_byte_bytes -
+            wr4_wr12_register_copy_native_bytes
+        )
+        if (wr4_wr12_register_copy_native_count,
+            wr4_wr12_register_copy_byte_count,
+            wr4_wr12_register_copy_byte_bytes,
+            wr4_wr12_register_copy_native_bytes,
+            wr4_wr12_register_copy_saved) != (1, 2, 4, 2, 2):
+            raise AssertionError(
+                "LT-2 WR4<-WR12 register-copy delta changed: "
+                f"count {wr4_wr12_register_copy_byte_count}->"
+                f"{wr4_wr12_register_copy_native_count}, bytes "
+                f"{wr4_wr12_register_copy_byte_bytes}->"
+                f"{wr4_wr12_register_copy_native_bytes} "
+                f"(-{wr4_wr12_register_copy_saved})"
+            )
+
         low_native_count, low_native_bytes = selected_explicit_low_load_bytes(
             native_move_listing["optimized"], True
         )
@@ -2556,7 +2634,10 @@ def main():
             f"WR14<-WR12 register copy "
             f"{reverse_wr14_register_copy_byte_bytes}->"
             f"{reverse_wr14_register_copy_native_bytes} bytes "
-            f"(-{reverse_wr14_register_copy_saved})"
+            f"(-{reverse_wr14_register_copy_saved}); WR4<-WR12 register "
+            f"copy {wr4_wr12_register_copy_byte_bytes}->"
+            f"{wr4_wr12_register_copy_native_bytes} bytes "
+            f"(-{wr4_wr12_register_copy_saved})"
         )
 
         if not HIGH_MCS251_REGISTER.search(assembly["mcs251"]):
