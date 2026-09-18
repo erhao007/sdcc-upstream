@@ -436,6 +436,15 @@ replace {
 	mov	wr6,wr14
 }
 
+// The same reverse visitation order can leave a live word in WR8.  R8/R9
+// and R14/R15 are disjoint tuples, so one native move preserves the value.
+replace {
+	mov	r9,r15
+	mov	r8,r14
+} by {
+	mov	wr8,wr14
+}
+
 // The high-bank word in WR14 is also copied into the disjoint WR12 tuple in
 // this order.  Preserve the big-endian tuple with one native word move.
 replace {
