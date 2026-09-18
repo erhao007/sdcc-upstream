@@ -599,6 +599,7 @@ __xdata uint16_t lt2_wr4_wr12_register_copy_source[4] = {
   UINT16_C (0x0123), UINT16_C (0x1234),
   UINT16_C (0x2345), UINT16_C (0x3456)
 };
+volatile __data uint8_t lt2_wr6_wr12_register_copy_count = UINT8_C (2);
 #if defined (LT2_REVERSE_LOAD_RUNTIME)
 __xdata int lt2_wr2_wr12_register_copy_source[4] = {0, 1, 2, 3};
 __xdata uint8_t lt2_wr2_wr12_register_copy_index;
@@ -870,6 +871,27 @@ lt2_wr8_wr14_register_copy (uint8_t input)
 }
 
 uint16_t
+lt2_wr6_wr12_register_copy (void)
+{
+  uint16_t target = UINT16_C (0x2468);
+  uint16_t value1 = UINT16_C (0x4567);
+  uint16_t value2 = UINT16_C (0x89ab);
+  uint16_t filler = UINT16_C (0x1023);
+  uint16_t source = 0;
+
+  while (lt2_wr6_wr12_register_copy_count--)
+    {
+      source = lt2_wr4_wr12_register_copy_source[0];
+      target = source;
+      value1 += lt2_wr6_wr12_register_copy_count;
+      value2 ^= source;
+      filler += target;
+    }
+
+  return target + value1 + value2 + filler + source;
+}
+
+uint16_t
 lt2_reverse_wr14_register_copy (void)
 {
   int index;
@@ -1076,6 +1098,7 @@ main (void)
       lt2_wr2_wr12_register_copy () != UINT8_C (3) ||
       lt2_wr8_wr12_register_copy (2) != UINT16_C (0x2806) ||
       lt2_wr8_wr14_register_copy (2) != UINT16_C (0x2806) ||
+      lt2_wr6_wr12_register_copy () != UINT16_C (0xe3c2) ||
       lt2_reverse_wr14_register_copy () != UINT16_C (46) ||
       lt2_reverse_wr8_load () != 81.75f ||
       lt2_volatile_reverse_wr8_load_guard () != 44.25f)
