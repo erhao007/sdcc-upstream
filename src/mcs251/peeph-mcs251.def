@@ -445,6 +445,16 @@ replace {
 	mov	wr12,wr14
 }
 
+// Bubble-sort temporaries can copy the lower high-bank word back into WR14
+// in the opposite direction.  The tuples are disjoint, so this is the same
+// big-endian value transfer as two byte moves.
+replace {
+	mov	r15,r13
+	mov	r14,r12
+} by {
+	mov	wr14,wr12
+}
+
 // ralloc2 initializes a big-endian word tuple low byte first.  Fold the
 // already-frozen high-register tuples into the native immediate WR form;
 // keep this literal-only so relocatable byte expressions remain untouched.
