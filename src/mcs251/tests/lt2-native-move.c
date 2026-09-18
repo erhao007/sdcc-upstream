@@ -1044,6 +1044,22 @@ lt2_wr14_wr6_register_copy (void)
   return target + blocker + source + value0 + pre;
 }
 
+uint32_t __attribute__ ((noinline))
+lt2_wr14_wr2_register_copy_helper (void)
+{
+  return UINT32_C (0x10203040);
+}
+
+uint32_t
+lt2_wr14_wr2_register_copy (uint8_t index)
+{
+  uint16_t source = ((uint16_t *)&lt2_reverse_dr12_word_source)[index];
+  uint16_t target = source;
+  uint32_t value = lt2_wr14_wr2_register_copy_helper ();
+
+  return value + target;
+}
+
 uint16_t
 lt2_wr6_wr12_register_copy (void)
 {
@@ -1280,6 +1296,7 @@ main (void)
       lt2_wr8_wr4_register_copy () != UINT16_C (0x0cb5) ||
       lt2_wr12_wr6_register_copy () != UINT16_C (0xe607) ||
       lt2_wr14_wr6_register_copy () != UINT16_C (0xc508) ||
+      lt2_wr14_wr2_register_copy (0) != UINT32_C (0x10204397) ||
       lt2_wr6_wr12_register_copy () != UINT16_C (0xe3c2) ||
       lt2_reverse_wr14_register_copy () != UINT16_C (46) ||
       lt2_reverse_wr8_load () != 81.75f ||
