@@ -1578,6 +1578,20 @@ replace restart {
 	mov	a,%3
 } if inSequence('1' %1 %2)
 
+// R8/R9 form the approved WR8 tuple as well.  Preserve a following A write
+// while folding the high-byte-first stack load; DR8 remains closed because
+// R10/R11 alias B/ACC.
+replace restart {
+	mov	a,@spx-%1
+	mov	r9,a
+	mov	a,@spx-%2
+	mov	r8,a
+	mov	a,%3
+} by {
+	mov	wr8,@spx-%2
+	mov	a,%3
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,@spx-0x%1
 	mov	r5,a
@@ -1641,6 +1655,21 @@ replace restart {
 	mov	a,%3
 } by {
 	mov	@spx-0x%2,wr12
+	mov	a,%3
+} if inSequence('1' %1 %2)
+
+// The frozen WR8 pair has the same stack-store shape.  Keep the following
+// accumulator overwrite in the match so the native store does not change the
+// byte form's final A value.  Capture the full 0x-prefixed offsets so
+// inSequence() continues to parse hexadecimal digits A-F correctly.
+replace restart {
+	mov	a,r9
+	mov	@spx-%1,a
+	mov	a,r8
+	mov	@spx-%2,a
+	mov	a,%3
+} by {
+	mov	@spx-%2,wr8
 	mov	a,%3
 } if inSequence('1' %1 %2)
 
