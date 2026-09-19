@@ -502,6 +502,16 @@ replace {
 	mov	wr12,wr4
 }
 
+// A low-bank word can also be copied into the disjoint WR12 tuple from its
+// high byte first.  R0/R1 are read-only here, so the native pair move preserves
+// the same big-endian value without changing the pointer-capable source pair.
+replace {
+	mov	r13,r1
+	mov	r12,r0
+} by {
+	mov	wr12,wr0
+}
+
 // The low WR2 tuple can also be copied into the disjoint WR12 tuple in
 // high-byte-first order.  Preserve the same big-endian word with one move.
 replace {

@@ -53,6 +53,7 @@ LT2_NATIVE_MOVE_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR14_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR12_WR0_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR12_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR2_STATUS_AT = 0x010100
 LT2_LOW_FIRST_WR2_WR8_STATUS_AT = 0x010100
@@ -366,15 +367,17 @@ def selected_pair_copy_bytes(listing, function_name, native_text,
 
 
 def check_pair_static(directed, source, workspace, function_name,
-                      native_text, byte_texts, label):
+                      native_text, byte_texts, label, models=None):
     """Prove a new rule changes only its isolated byte-copy sequence."""
     copied = workspace / f"{label}.c"
     shutil.copy(source, copied)
-    for model, flags in (
-        ("model-small", ("--model-small",)),
-        ("model-large", ("--model-large",)),
-        ("stack-auto", ("--stack-auto",)),
-    ):
+    if models is None:
+        models = (
+            ("model-small", ("--model-small",)),
+            ("model-large", ("--model-large",)),
+            ("stack-auto", ("--stack-auto",)),
+        )
+    for model, flags in models:
         outputs = {}
         for suffix, extra in (("optimized", ()), ("no-peep", ("--no-peep",))):
             asm = workspace / f"pair-{model}-{suffix}.asm"
@@ -433,6 +436,7 @@ def main():
     ap.add_argument("--high-first-source", type=Path)
     ap.add_argument("--high-first-wr12-wr6-source", type=Path)
     ap.add_argument("--high-first-wr12-wr14-source", type=Path)
+    ap.add_argument("--high-first-wr12-wr0-source", type=Path)
     ap.add_argument("--high-first-wr8-wr12-source", type=Path)
     ap.add_argument("--high-first-wr8-wr2-source", type=Path)
     ap.add_argument("--low-first-wr2-wr8-source", type=Path)
@@ -453,6 +457,8 @@ def main():
         tools += (args.high_first_wr12_wr6_source,)
     if args.high_first_wr12_wr14_source is not None:
         tools += (args.high_first_wr12_wr14_source,)
+    if args.high_first_wr12_wr0_source is not None:
+        tools += (args.high_first_wr12_wr0_source,)
     if args.high_first_wr8_wr12_source is not None:
         tools += (args.high_first_wr8_wr12_source,)
     if args.high_first_wr8_wr2_source is not None:
@@ -489,6 +495,9 @@ def main():
     if args.high_first_wr12_wr14_source is not None:
         args.high_first_wr12_wr14_source = \
             args.high_first_wr12_wr14_source.resolve()
+    if args.high_first_wr12_wr0_source is not None:
+        args.high_first_wr12_wr0_source = \
+            args.high_first_wr12_wr0_source.resolve()
     if args.high_first_wr8_wr12_source is not None:
         args.high_first_wr8_wr12_source = \
             args.high_first_wr8_wr12_source.resolve()
@@ -551,6 +560,12 @@ def main():
             ("lt2-high-first-wr12-wr14", args.high_first_wr12_wr14_source,
              "0x38", LT2_HIGH_FIRST_WR12_WR14_STATUS_AT, "xdata",
              ("-DLT2_HIGH_FIRST_WR12_WR14_RUNTIME",))
+        )
+    if args.high_first_wr12_wr0_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr12-wr0", args.high_first_wr12_wr0_source,
+             "0x38", LT2_HIGH_FIRST_WR12_WR0_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR12_WR0_RUNTIME",))
         )
     if args.high_first_wr8_wr12_source is not None:
         fixtures.append(
@@ -633,6 +648,18 @@ def main():
                 "lt2_high_first_wr12_wr14", "mov wr12,wr14",
                 ("mov r12,r14", "mov r13,r15"),
                 "lt2-high-first-wr12-wr14")
+        if args.high_first_wr12_wr0_source is not None:
+            # The isolated decode shape is stable in model-small.  The
+            # large-model occurrences are covered by the full regression
+            # lane, where the allocator's surrounding pressure is retained.
+            check_pair_static(
+                directed, args.high_first_wr12_wr0_source, tdp,
+                "lt2_high_first_wr12_wr0", "mov wr12,wr0",
+                ("mov r13,r1", "mov r12,r0"),
+                "lt2-high-first-wr12-wr0",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
         if args.high_first_wr8_wr12_source is not None:
             check_pair_static(
                 directed, args.high_first_wr8_wr12_source, tdp,
