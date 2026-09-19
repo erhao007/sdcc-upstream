@@ -1643,6 +1643,31 @@ replace {
 	mov	@spx-0x%2,wr6
 } if inSequence('1' %1 %2)
 
+// A non-volatile two-byte local at the base of the hardware stack is emitted
+// without an explicit first offset before the compiler materializes its
+// address.  Keep the first POP ACC in the match: it overwrites A before the
+// byte sequence can be observed, while volatile accesses remain untouched.
+replace restart {
+	mov	a,r7
+	mov	@spx,a
+	mov	a,r6
+	mov	@spx-0x0001,a
+	mov	dpx,spx
+	sub	dpx,#1
+	push	dpxl
+	push	dph
+	push	dpl
+	pop	acc
+} by {
+	mov	@spx-0x0001,wr6
+	mov	dpx,spx
+	sub	dpx,#1
+	push	dpxl
+	push	dph
+	push	dpl
+	pop	acc
+}
+
 // After the wider WR14 store has been selected, the remaining high-bank
 // WR12 pair can be folded when the following move overwrites A.  Keep the
 // overwrite in the match so the byte form's final accumulator value is not
