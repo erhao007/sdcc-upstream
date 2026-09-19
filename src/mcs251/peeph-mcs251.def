@@ -512,6 +512,16 @@ replace {
 	mov	wr12,wr0
 }
 
+// The inverse copy can move the frozen WR12 tuple into the pointer-capable
+// WR0 tuple in low-byte-first order.  The pairs are disjoint, so the native
+// word move preserves the same big-endian value as the two byte moves.
+replace {
+	mov	r1,r13
+	mov	r0,r12
+} by {
+	mov	wr0,wr12
+}
+
 // A high-byte-first copy can also move the frozen WR8 tuple into WR4.
 // The source and destination pairs are disjoint, so preserve the same
 // big-endian word with one native register-pair move.
