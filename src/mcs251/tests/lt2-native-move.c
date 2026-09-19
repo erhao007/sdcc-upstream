@@ -155,6 +155,18 @@ lt2_stack_wr12_inc (uint32_t value0, uint32_t value1, uint32_t value2)
   return value0;
 }
 
+uint32_t __attribute__ ((noinline))
+lt2_stack_wr12_a_reload (uint32_t value0, uint32_t value1, uint32_t value2)
+  __reentrant
+{
+  typedef unsigned _BitInt (33) lt2_bitint33_t;
+  volatile lt2_bitint33_t value3 = (lt2_bitint33_t)value0;
+  volatile lt2_bitint33_t value4 = (lt2_bitint33_t)value1;
+  lt2_bitint33_t value5 = value3 + value4;
+
+  return (uint32_t)(value5 >> 30) + value2;
+}
+
 static uint32_t __attribute__ ((noinline))
 lt2_stack_wr14_store_sink (const uint32_t *value0,
                            const uint32_t *value1,
@@ -1335,6 +1347,9 @@ main (void)
       lt2_stack_wr12_inc (UINT32_C (0x10203040),
                           UINT32_C (0x50607080),
                           UINT32_C (0x90a0b0c0)) != UINT32_C (0x6080a0c1) ||
+      lt2_stack_wr12_a_reload (UINT32_C (0x10203040),
+                               UINT32_C (0x50607080),
+                               UINT32_C (0x90a0b0c0)) != UINT32_C (0x90a0b0c1) ||
       lt2_stack_wr14_store (UINT32_C (0x10203040),
                             UINT32_C (0x50607080),
                             UINT32_C (0x90a0b0c0)) != UINT32_C (0xf1a19080) ||
