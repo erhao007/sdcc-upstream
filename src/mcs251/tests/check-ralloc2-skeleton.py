@@ -30,7 +30,7 @@ SELECTED_BASELINES = {
     # drift still fails closed.
     "probe-small": "89eeb4cd5e8509fdc439260c711313378c325606c7af9cfbf63dbd6c40983171",
     "probe-large": "84ecb8fbb7c1abf84b936bc8b19665c33d71ef1d32ff130d29528bbde6bd10c1",
-    "probe-stack-auto": "354030989a30e5bc67da7f759bff2338dcae9c940cbea6ce1900ec923da9c5f7",
+    "probe-stack-auto": "3e7dc462f98362b0479359e8fc2e955dbd85937b5d953b41d6b2e286722eec80",
     "probe-call24": "30a426858ee65b549696f3bdc83304f5b8529f227ca1eb0fd7df8a3e1f819b69",
 }
 

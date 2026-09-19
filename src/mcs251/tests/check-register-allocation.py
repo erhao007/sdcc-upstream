@@ -1199,6 +1199,14 @@ def main():
             native_move_assembly["stack-no-peep"],
             "lt2_stack_wr14_load",
         )
+        optimized_stack_wr14_store = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr14_store",
+        )
+        baseline_stack_wr14_store = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr14_store",
+        )
         if not re.search(
             r"^[ \t]*mov[ \t]+_lt2_reverse_high_result,[ \t]*dr12[ \t]*$",
             optimized_reverse_high_store,
@@ -2344,6 +2352,39 @@ def main():
                     f"byte-load tripwire (offset {offset}, R{register}):\n"
                     f"{baseline_stack_wr14_load}"
                 )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr14[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 2:
+            raise AssertionError(
+                "LT-2 did not select both stack-relative native WR14 stores:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,r15[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r14[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 stack-relative WR14 store left byte moves behind:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,r15[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r14[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$",
+            baseline_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 2:
+            raise AssertionError(
+                "no-peep baseline lost its stack-relative WR14 byte-store "
+                f"tripwire:\n{baseline_stack_wr14_store}"
+            )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+dr12,[ \t]*[^;\n]*_lt2_dword_values",
             optimized_dword,
