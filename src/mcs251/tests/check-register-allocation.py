@@ -1191,6 +1191,14 @@ def main():
             native_move_assembly["stack-optimized"],
             "lt2_volatile_reverse_wr8_load_guard",
         )
+        optimized_stack_wr14_load = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr14_load",
+        )
+        baseline_stack_wr14_load = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr14_load",
+        )
         if not re.search(
             r"^[ \t]*mov[ \t]+_lt2_reverse_high_result,[ \t]*dr12[ \t]*$",
             optimized_reverse_high_store,
@@ -2305,6 +2313,36 @@ def main():
                     "volatile reverse-order WR8 load lost its byte-load "
                     f"tripwire (R{register} missing):\n"
                     f"{optimized_volatile_reverse_wr8_load}"
+                )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+wr14,[ \t]*@spx-0x(?:0004|0008)[ \t]*$",
+            optimized_stack_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 2:
+            raise AssertionError(
+                "LT-2 did not select both stack-relative native WR14 loads:\n"
+                f"{optimized_stack_wr14_load}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+r(?:14|15),[ \t]*a[ \t]*$",
+            optimized_stack_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 stack-relative WR14 load left byte moves behind:\n"
+                f"{optimized_stack_wr14_load}"
+            )
+        for offset, register in ((3, 15), (4, 14), (7, 15), (8, 14)):
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x{offset:04x}[ \t]*$"
+                rf"\n[ \t]*mov[ \t]+r{register},[ \t]*a[ \t]*$",
+                baseline_stack_wr14_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "no-peep baseline lost its stack-relative WR14 "
+                    f"byte-load tripwire (offset {offset}, R{register}):\n"
+                    f"{baseline_stack_wr14_load}"
                 )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+dr12,[ \t]*[^;\n]*_lt2_dword_values",
