@@ -147,6 +147,14 @@ lt2_stack_wr14_load (uint32_t value0, uint32_t value1, uint32_t value2)
   return value0 | value1 | value2;
 }
 
+uint32_t __attribute__ ((noinline))
+lt2_stack_wr12_inc (uint32_t value0, uint32_t value1, uint32_t value2)
+  __reentrant
+{
+  value0 += value1 + UINT32_C (1);
+  return value0;
+}
+
 static uint32_t __attribute__ ((noinline))
 lt2_stack_wr14_store_sink (const uint32_t *value0,
                            const uint32_t *value1,
@@ -1324,6 +1332,9 @@ main (void)
       lt2_stack_wr14_load (UINT32_C (0x10203040),
                            UINT32_C (0x50607080),
                            UINT32_C (0x90a0b0c0)) != UINT32_C (0xd0e0f0c0) ||
+      lt2_stack_wr12_inc (UINT32_C (0x10203040),
+                          UINT32_C (0x50607080),
+                          UINT32_C (0x90a0b0c0)) != UINT32_C (0x6080a0c1) ||
       lt2_stack_wr14_store (UINT32_C (0x10203040),
                             UINT32_C (0x50607080),
                             UINT32_C (0x90a0b0c0)) != UINT32_C (0xf1a19080) ||
