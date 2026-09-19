@@ -1673,6 +1673,23 @@ replace restart {
 	mov	a,%3
 } if inSequence('1' %1 %2)
 
+// The WR8 pair can also be followed by a zeroing accumulator write before
+// the zero is stored to another stack slot.  Keep both writes in the match:
+// the native store may leave A different from the byte form, while CLR A
+// restores the same value before the following stack store.
+replace restart {
+	mov	a,r9
+	mov	@spx-%1,a
+	mov	a,r8
+	mov	@spx-%2,a
+	clr	a
+	mov	@spx-%3,a
+} by {
+	mov	@spx-%2,wr8
+	clr	a
+	mov	@spx-%3,a
+} if inSequence('1' %1 %2)
+
 // A clear also overwrites the byte form's final accumulator value.  Keep it
 // in the match so the native store preserves the visible state at the same
 // instruction boundary while folding the high-bank pair.
