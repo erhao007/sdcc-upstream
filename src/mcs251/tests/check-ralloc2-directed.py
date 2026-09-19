@@ -55,6 +55,7 @@ LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR14_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR12_WR0_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR4_WR8_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR0_WR12_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR12_STATUS_AT = 0x010100
 LT2_HIGH_FIRST_WR8_WR2_STATUS_AT = 0x010100
 LT2_LOW_FIRST_WR2_WR8_STATUS_AT = 0x010100
@@ -439,6 +440,7 @@ def main():
     ap.add_argument("--high-first-wr12-wr14-source", type=Path)
     ap.add_argument("--high-first-wr12-wr0-source", type=Path)
     ap.add_argument("--high-first-wr4-wr8-source", type=Path)
+    ap.add_argument("--low-first-wr0-wr12-source", type=Path)
     ap.add_argument("--high-first-wr8-wr12-source", type=Path)
     ap.add_argument("--high-first-wr8-wr2-source", type=Path)
     ap.add_argument("--low-first-wr2-wr8-source", type=Path)
@@ -463,6 +465,8 @@ def main():
         tools += (args.high_first_wr12_wr0_source,)
     if args.high_first_wr4_wr8_source is not None:
         tools += (args.high_first_wr4_wr8_source,)
+    if args.low_first_wr0_wr12_source is not None:
+        tools += (args.low_first_wr0_wr12_source,)
     if args.high_first_wr8_wr12_source is not None:
         tools += (args.high_first_wr8_wr12_source,)
     if args.high_first_wr8_wr2_source is not None:
@@ -505,6 +509,9 @@ def main():
     if args.high_first_wr4_wr8_source is not None:
         args.high_first_wr4_wr8_source = \
             args.high_first_wr4_wr8_source.resolve()
+    if args.low_first_wr0_wr12_source is not None:
+        args.low_first_wr0_wr12_source = \
+            args.low_first_wr0_wr12_source.resolve()
     if args.high_first_wr8_wr12_source is not None:
         args.high_first_wr8_wr12_source = \
             args.high_first_wr8_wr12_source.resolve()
@@ -579,6 +586,12 @@ def main():
             ("lt2-high-first-wr4-wr8", args.high_first_wr4_wr8_source,
              "0x38", LT2_HIGH_FIRST_WR4_WR8_STATUS_AT, "xdata",
              ("-DLT2_HIGH_FIRST_WR4_WR8_RUNTIME",))
+        )
+    if args.low_first_wr0_wr12_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr0-wr12", args.low_first_wr0_wr12_source,
+             "0x38", LT2_LOW_FIRST_WR0_WR12_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR0_WR12_RUNTIME",))
         )
     if args.high_first_wr8_wr12_source is not None:
         fixtures.append(
@@ -682,6 +695,18 @@ def main():
                 "cvu_play_music", "mov wr4,wr8",
                 ("mov r5,r9", "mov r4,r8"),
                 "lt2-high-first-wr4-wr8",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
+        if args.low_first_wr0_wr12_source is not None:
+            # The isolated reverse-copy shape is stable in model-small.  The
+            # full regression lanes retain coverage for large and stack-auto
+            # allocator pressure where this exact shape is not emitted.
+            check_pair_static(
+                directed, args.low_first_wr0_wr12_source, tdp,
+                "lt2_low_first_wr0_wr12", "mov wr0,wr12",
+                ("mov r1,r13", "mov r0,r12"),
+                "lt2-low-first-wr0-wr12",
                 models=(
                     ("model-small", ("--model-small",)),
                 ))
