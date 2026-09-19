@@ -532,6 +532,16 @@ replace {
 	mov	wr0,wr14
 }
 
+// The same low-byte-first transfer can move the frozen WR8 tuple into the
+// pointer-capable WR0 tuple.  The pairs are disjoint, so preserve the value
+// with one native word move.
+replace {
+	mov	r1,r9
+	mov	r0,r8
+} by {
+	mov	wr0,wr8
+}
+
 // A high-byte-first copy can also move the frozen WR8 tuple into WR4.
 // The source and destination pairs are disjoint, so preserve the same
 // big-endian word with one native register-pair move.
