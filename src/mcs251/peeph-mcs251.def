@@ -1534,6 +1534,21 @@ replace {
 	mov	a,@spx-0x%3
 } if inSequence('1' %1 %2), inSequence('1' %2 %3)
 
+// The remaining high-bank pair is a WR12 load.  Preserve the following
+// accumulator reload so the native form has the same observable A value as
+// the byte sequence while folding the adjacent SPX reads.  Capture the full
+// 0x-prefixed offsets so inSequence() also accepts hexadecimal digits A-F.
+replace restart {
+	mov	a,@spx-%1
+	mov	r13,a
+	mov	a,@spx-%2
+	mov	r12,a
+	mov	a,r15
+} by {
+	mov	wr12,@spx-%2
+	mov	a,r15
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,@spx-0x%1
 	mov	r5,a

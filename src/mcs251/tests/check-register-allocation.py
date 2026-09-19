@@ -2331,6 +2331,15 @@ def main():
                 "LT-2 did not select both stack-relative native WR14 loads:\n"
                 f"{optimized_stack_wr14_load}"
             )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*@spx-0x(?:0006|000a)[ \t]*$",
+            optimized_stack_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 2:
+            raise AssertionError(
+                "LT-2 did not select both high-bank stack-relative native "
+                f"WR12 loads:\n{optimized_stack_wr14_load}"
+            )
         if re.search(
             r"^[ \t]*mov[ \t]+r(?:14|15),[ \t]*a[ \t]*$",
             optimized_stack_wr14_load,
@@ -2339,6 +2348,18 @@ def main():
             raise AssertionError(
                 "LT-2 stack-relative WR14 load left byte moves behind:\n"
                 f"{optimized_stack_wr14_load}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x(?:0005|0009)[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x(?:0006|000a)[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$",
+            optimized_stack_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 high-bank stack-relative WR12 load left byte moves "
+                f"behind:\n{optimized_stack_wr14_load}"
             )
         for offset, register in ((3, 15), (4, 14), (7, 15), (8, 14)):
             if not re.search(
@@ -2352,6 +2373,19 @@ def main():
                     f"byte-load tripwire (offset {offset}, R{register}):\n"
                     f"{baseline_stack_wr14_load}"
                 )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x(?:0005|0009)[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x(?:0006|000a)[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r15[ \t]*$",
+            baseline_stack_wr14_load,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 2:
+            raise AssertionError(
+                "no-peep baseline lost its high-bank stack-relative WR12 "
+                f"byte-load tripwire:\n{baseline_stack_wr14_load}"
+            )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr14[ \t]*$",
             optimized_stack_wr14_store,
