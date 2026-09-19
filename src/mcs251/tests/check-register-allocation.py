@@ -1255,6 +1255,22 @@ def main():
             native_move_assembly["stack-no-peep"],
             "lt2_volatile_stack_wr6_zero_store_guard",
         )
+        optimized_stack_wr4_zero_store = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr4_zero_store",
+        )
+        baseline_stack_wr4_zero_store = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr4_zero_store",
+        )
+        optimized_volatile_stack_wr4_zero_store = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_volatile_stack_wr4_zero_store_guard",
+        )
+        baseline_volatile_stack_wr4_zero_store = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_volatile_stack_wr4_zero_store_guard",
+        )
         if not re.search(
             r"^[ \t]*mov[ \t]+_lt2_reverse_high_result,[ \t]*dr12[ \t]*$",
             optimized_reverse_high_store,
@@ -2790,6 +2806,49 @@ def main():
             raise AssertionError(
                 "LT-2 folded a volatile zero-offset WR6 stack store:\n"
                 f"{optimized_volatile_stack_wr6_zero_store}"
+            )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+@spx-0x0001,[ \t]*wr4[ \t]*$",
+            optimized_stack_wr4_zero_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not fold the zero-offset WR4 stack store:\n"
+                f"{optimized_stack_wr4_zero_store}"
+            )
+        for body, label in (
+            (
+                baseline_stack_wr4_zero_store,
+                "no-peep baseline zero-offset WR4 stack store",
+            ),
+            (
+                optimized_volatile_stack_wr4_zero_store,
+                "optimized volatile zero-offset WR4 stack store",
+            ),
+            (
+                baseline_volatile_stack_wr4_zero_store,
+                "no-peep volatile zero-offset WR4 stack store",
+            ),
+        ):
+            if not re.search(
+                r"^[ \t]*mov[ \t]+a,r5[ \t]*$\n"
+                r"[ \t]*mov[ \t]+@spx,a[ \t]*$\n"
+                r"[ \t]*mov[ \t]+a,r4[ \t]*$\n"
+                r"[ \t]*mov[ \t]+@spx-0x0001,a[ \t]*$",
+                body,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    f"{label} lost its byte-store tripwire:\n{body}"
+                )
+        if re.search(
+            r"^[ \t]*mov[ \t]+@spx-0x0001,[ \t]*wr4[ \t]*$",
+            optimized_volatile_stack_wr4_zero_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 folded a volatile zero-offset WR4 stack store:\n"
+                f"{optimized_volatile_stack_wr4_zero_store}"
             )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+dr12,[ \t]*[^;\n]*_lt2_dword_values",

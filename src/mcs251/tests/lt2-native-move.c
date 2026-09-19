@@ -245,6 +245,25 @@ lt2_stack_wr6_zero_store (uint16_t value)
 }
 
 static uint16_t __attribute__ ((noinline))
+lt2_stack_wr4_zero_store_sink (const uint16_t *value)
+  __reentrant
+{
+  return *value;
+}
+
+uint16_t __attribute__ ((noinline))
+lt2_stack_wr4_zero_store (uint16_t value)
+  __reentrant
+{
+  volatile uint8_t clear = 0;
+  uint16_t first = value + UINT16_C (0x1111);
+  uint16_t second = value + UINT16_C (0x2222);
+  uint16_t local = first;
+
+  return (lt2_stack_wr4_zero_store_sink (&local) ^ second) + clear;
+}
+
+static uint16_t __attribute__ ((noinline))
 lt2_volatile_stack_wr6_zero_store_sink (const volatile uint16_t *value)
   __reentrant
 {
@@ -260,6 +279,25 @@ lt2_volatile_stack_wr6_zero_store_guard (uint16_t value)
   uint16_t result = lt2_volatile_stack_wr6_zero_store_sink (&local);
 
   return (result ^ local) + clear;
+}
+
+static uint16_t __attribute__ ((noinline))
+lt2_volatile_stack_wr4_zero_store_sink (const volatile uint16_t *value)
+  __reentrant
+{
+  return *value;
+}
+
+uint16_t __attribute__ ((noinline))
+lt2_volatile_stack_wr4_zero_store_guard (uint16_t value)
+  __reentrant
+{
+  volatile uint8_t clear = 0;
+  uint16_t first = value + UINT16_C (0x1111);
+  uint16_t second = value + UINT16_C (0x2222);
+  volatile uint16_t local = first;
+
+  return (lt2_volatile_stack_wr4_zero_store_sink (&local) ^ second) + clear;
 }
 
 uint16_t
@@ -1428,8 +1466,11 @@ main (void)
                                  UINT32_C (0x50607080),
                                  UINT32_C (0x90a0b0c0)) != UINT32_C (0xf1a19080) ||
       lt2_stack_wr6_zero_store (UINT16_C (0xa1b2)) != UINT16_C (0xfbe8) ||
+      lt2_stack_wr4_zero_store (UINT16_C (0xa1b2)) != UINT16_C (0x7117) ||
       lt2_volatile_stack_wr6_zero_store_guard (UINT16_C (0xa1b2)) !=
         UINT16_C (0x0000) ||
+      lt2_volatile_stack_wr4_zero_store_guard (UINT16_C (0xa1b2)) !=
+        UINT16_C (0x7117) ||
       lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
       lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
       lt2_remaining_immediate_iterations != 0 ||
