@@ -291,6 +291,17 @@ replace {
 	mov	wr14,(%1 + %2)
 } if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
 
+// The adjacent high-bank WR12 pair also appears in forward byte visitation
+// at a nonzero direct-memory offset.  Keep this after the wider DR12 rule and
+// require the first byte address to start at +2 so the fixed base/+1 form
+// remains canonical.
+replace {
+	mov	r12,(%1 + %2)
+	mov	r13,(%1 + %3)
+} by {
+	mov	wr12,(%1 + %2)
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
 // The same explicit +0 shape occurs for high-bank word tuples that remain
 // independent values rather than forming one dword.
 replace {
