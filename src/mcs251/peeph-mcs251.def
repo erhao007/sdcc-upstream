@@ -512,6 +512,16 @@ replace {
 	mov	wr12,wr0
 }
 
+// A high-byte-first copy can also move the frozen WR8 tuple into WR4.
+// The source and destination pairs are disjoint, so preserve the same
+// big-endian word with one native register-pair move.
+replace {
+	mov	r5,r9
+	mov	r4,r8
+} by {
+	mov	wr4,wr8
+}
+
 // The low WR2 tuple can also be copied into the disjoint WR12 tuple in
 // high-byte-first order.  Preserve the same big-endian word with one move.
 replace {
