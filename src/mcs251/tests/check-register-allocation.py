@@ -1207,6 +1207,14 @@ def main():
             native_move_assembly["stack-no-peep"],
             "lt2_stack_wr12_inc",
         )
+        optimized_stack_wr12_a_reload = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr12_a_reload",
+        )
+        baseline_stack_wr12_a_reload = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr12_a_reload",
+        )
         optimized_stack_wr14_store = function_body(
             native_move_assembly["stack-optimized"],
             "lt2_stack_wr14_store",
@@ -2430,6 +2438,41 @@ def main():
             raise AssertionError(
                 "no-peep baseline lost the WR12 increment-path byte-load "
                 f"tripwire:\n{baseline_stack_wr12_inc}"
+            )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*@spx-0x0004[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r2[ \t]*$",
+            optimized_stack_wr12_a_reload,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not fold the high-bank WR12 load before the "
+                f"A reload:\n{optimized_stack_wr12_a_reload}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0003[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0004[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$",
+            optimized_stack_wr12_a_reload,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 WR12 A-reload path left byte stack loads behind:\n"
+                f"{optimized_stack_wr12_a_reload}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0003[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0004[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r2[ \t]*$",
+            baseline_stack_wr12_a_reload,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "no-peep baseline lost the WR12 A-reload byte-load "
+                f"tripwire:\n{baseline_stack_wr12_a_reload}"
             )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr14[ \t]*$",
