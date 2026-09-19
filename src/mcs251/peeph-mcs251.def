@@ -383,6 +383,66 @@ replace {
 	mov	(%1 + 1),wr6
 } if notVolatile(%1)
 
+// Direct stores have the same arbitrary-offset forms as loads.  Require
+// consecutive addresses and a non-volatile base so a native word store does
+// not combine observable byte accesses.  The +0/+1 forms are handled by the
+// fixed rules above, so these fallback rules begin at an explicit +2 offset.
+replace {
+	mov	(%1 + %2),r1
+	mov	(%1 + %3),r0
+} by {
+	mov	(%1 + %3),wr0
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r3
+	mov	(%1 + %3),r2
+} by {
+	mov	(%1 + %3),wr2
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r5
+	mov	(%1 + %3),r4
+} by {
+	mov	(%1 + %3),wr4
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r7
+	mov	(%1 + %3),r6
+} by {
+	mov	(%1 + %3),wr6
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r0
+	mov	(%1 + %3),r1
+} by {
+	mov	(%1 + %2),wr0
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r2
+	mov	(%1 + %3),r3
+} by {
+	mov	(%1 + %2),wr2
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r4
+	mov	(%1 + %3),r5
+} by {
+	mov	(%1 + %2),wr4
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r6
+	mov	(%1 + %3),r7
+} by {
+	mov	(%1 + %2),wr6
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
 replace {
 	mov	(%1 + 0),r12
 	mov	(%1 + 1),r13

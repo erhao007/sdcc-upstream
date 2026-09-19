@@ -3679,7 +3679,7 @@ def main():
         low_store_saved = low_store_byte_bytes - low_store_native_bytes
         if (low_store_native_count, low_store_byte_count,
             low_store_byte_bytes, low_store_native_bytes,
-            low_store_saved) != (3, 8, 24, 9, 15):
+            low_store_saved) != (4, 8, 24, 12, 12):
             raise AssertionError(
                 "LT-2 explicit-offset low-register store delta changed: "
                 f"count {low_store_byte_count}->{low_store_native_count}, "
