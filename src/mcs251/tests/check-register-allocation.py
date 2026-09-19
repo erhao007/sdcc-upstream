@@ -2548,6 +2548,72 @@ def main():
                 "no-peep baseline lost its high-bank WR12 byte-store "
                 f"tripwire:\n{baseline_stack_wr14_store}"
             )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+wr8,[ \t]*@spx-0x[0-9a-f]+[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "LT-2 did not fold the WR8 stack load:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x[0-9a-f]+[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r9,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x[0-9a-f]+[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r8,[ \t]*a[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 WR8 stack load left byte moves behind:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x[0-9a-f]+[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r9,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x[0-9a-f]+[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r8,[ \t]*a[ \t]*$",
+            baseline_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "no-peep baseline lost its WR8 stack-load tripwire:\n"
+                f"{baseline_stack_wr14_store}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr8[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "LT-2 did not fold the WR8 stack store:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,r9[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r8[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 WR8 stack store left byte moves behind:\n"
+                f"{optimized_stack_wr14_store}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,r9[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r8[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$",
+            baseline_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "no-peep baseline lost its WR8 stack-store tripwire:\n"
+                f"{baseline_stack_wr14_store}"
+            )
         if not re.search(
             r"^[ \t]*mov[ \t]+@spx-0x0008,[ \t]*wr12[ \t]*$\n"
             r"[ \t]*clr[ \t]+a[ \t]*$",
