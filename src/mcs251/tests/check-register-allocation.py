@@ -1199,6 +1199,14 @@ def main():
             native_move_assembly["stack-no-peep"],
             "lt2_stack_wr14_load",
         )
+        optimized_stack_wr12_inc = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr12_inc",
+        )
+        baseline_stack_wr12_inc = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr12_inc",
+        )
         optimized_stack_wr14_store = function_body(
             native_move_assembly["stack-optimized"],
             "lt2_stack_wr14_store",
@@ -2385,6 +2393,43 @@ def main():
             raise AssertionError(
                 "no-peep baseline lost its high-bank stack-relative WR12 "
                 f"byte-load tripwire:\n{baseline_stack_wr14_load}"
+            )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*@spx-0x0006[ \t]*$\n"
+            r"[ \t]*inc[ \t]+r15[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r15[ \t]*$",
+            optimized_stack_wr12_inc,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not fold the high-bank WR12 load before the "
+                f"R15 increment:\n{optimized_stack_wr12_inc}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0005[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0006[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$",
+            optimized_stack_wr12_inc,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 WR12 increment path left byte stack loads behind:\n"
+                f"{optimized_stack_wr12_inc}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0005[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0006[ \t]*$\n"
+            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$\n"
+            r"[ \t]*inc[ \t]+r15[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r15[ \t]*$",
+            baseline_stack_wr12_inc,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "no-peep baseline lost the WR12 increment-path byte-load "
+                f"tripwire:\n{baseline_stack_wr12_inc}"
             )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr14[ \t]*$",

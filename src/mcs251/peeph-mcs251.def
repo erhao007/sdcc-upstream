@@ -1549,6 +1549,22 @@ replace restart {
 	mov	a,r15
 } if inSequence('1' %1 %2)
 
+// The increment path keeps A live only until the carry-propagating R15
+// increment reloads it.  Preserve that reload while folding the preceding
+// high-bank WR12 stack load.
+replace restart {
+	mov	a,@spx-%1
+	mov	r13,a
+	mov	a,@spx-%2
+	mov	r12,a
+	inc	r15
+	mov	a,r15
+} by {
+	mov	wr12,@spx-%2
+	inc	r15
+	mov	a,r15
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,@spx-0x%1
 	mov	r5,a
