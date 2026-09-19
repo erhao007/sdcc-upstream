@@ -330,6 +330,26 @@ replace {
 	mov	wr14,(%1 + %3)
 } if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
 
+// The adjacent high-bank WR12 pair has the same reverse visitation at a
+// nonzero direct-memory offset.  Keep it after the wider DR12 rule and the
+// WR14 subset so an available wider tuple is selected first.
+replace {
+	mov	r13,(%1 + %2)
+	mov	r12,(%1 + %3)
+} by {
+	mov	wr12,(%1 + %3)
+} if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+// R8/R9 form the legal WR8 tuple and can also be visited in reverse order at
+// an arbitrary consecutive offset.  DR8 remains unavailable because R10/R11
+// alias B/ACC, so only fold this word form.
+replace {
+	mov	r9,(%1 + %2)
+	mov	r8,(%1 + %3)
+} by {
+	mov	wr8,(%1 + %3)
+} if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
+
 // A word kept in the top allocator pair can be visited from its low byte back
 // to its high byte.  Keep this after the wider DR12 rule and retain separate
 // reads for volatile sources.
