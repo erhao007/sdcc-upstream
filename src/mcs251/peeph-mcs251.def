@@ -1629,6 +1629,21 @@ replace {
 	mov	@spx-0x%2,wr6
 } if inSequence('1' %1 %2)
 
+// After the wider WR14 store has been selected, the remaining high-bank
+// WR12 pair can be folded when the following move overwrites A.  Keep the
+// overwrite in the match so the byte form's final accumulator value is not
+// observable across the native store.
+replace restart {
+	mov	a,r13
+	mov	@spx-0x%1,a
+	mov	a,r12
+	mov	@spx-0x%2,a
+	mov	a,%3
+} by {
+	mov	@spx-0x%2,wr12
+	mov	a,%3
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,r5
 	mov	@spx-0x%1,a
