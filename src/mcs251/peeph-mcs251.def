@@ -1666,7 +1666,7 @@ replace restart {
 	push	dph
 	push	dpl
 	pop	acc
-}
+} if notVolatile
 
 // After the wider WR14 store has been selected, the remaining high-bank
 // WR12 pair can be folded when the following move overwrites A.  Keep the
