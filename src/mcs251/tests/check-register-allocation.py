@@ -2495,6 +2495,27 @@ def main():
                 "LT-2 stack-relative WR14 store left byte moves behind:\n"
                 f"{optimized_stack_wr14_store}"
             )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+@spx-0x0007,[ \t]*wr12[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not fold the high-bank WR12 stack store before "
+                f"the A reload:\n{optimized_stack_wr14_store}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,r13[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0006,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r12[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0007,a[ \t]*$",
+            optimized_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 high-bank WR12 stack store left byte moves behind:\n"
+                f"{optimized_stack_wr14_store}"
+            )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+a,r15[ \t]*$\n"
             r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
@@ -2505,6 +2526,18 @@ def main():
         )) != 2:
             raise AssertionError(
                 "no-peep baseline lost its stack-relative WR14 byte-store "
+                f"tripwire:\n{baseline_stack_wr14_store}"
+            )
+        if len(re.findall(
+            r"^[ \t]*mov[ \t]+a,r13[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0006,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r12[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0007,a[ \t]*$",
+            baseline_stack_wr14_store,
+            re.IGNORECASE | re.MULTILINE,
+        )) != 1:
+            raise AssertionError(
+                "no-peep baseline lost its high-bank WR12 byte-store "
                 f"tripwire:\n{baseline_stack_wr14_store}"
             )
         if len(re.findall(
