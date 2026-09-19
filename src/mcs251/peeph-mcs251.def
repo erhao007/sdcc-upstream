@@ -1644,6 +1644,20 @@ replace restart {
 	mov	a,%3
 } if inSequence('1' %1 %2)
 
+// A clear also overwrites the byte form's final accumulator value.  Keep it
+// in the match so the native store preserves the visible state at the same
+// instruction boundary while folding the high-bank pair.
+replace restart {
+	mov	a,r13
+	mov	@spx-0x%1,a
+	mov	a,r12
+	mov	@spx-0x%2,a
+	clr	a
+} by {
+	mov	@spx-0x%2,wr12
+	clr	a
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,r5
 	mov	@spx-0x%1,a
