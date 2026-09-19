@@ -1239,6 +1239,14 @@ def main():
             native_move_assembly["stack-no-peep"],
             "lt2_stack_wr8_clear_store",
         )
+        optimized_stack_wr6_zero_store = function_body(
+            native_move_assembly["stack-optimized"],
+            "lt2_stack_wr6_zero_store",
+        )
+        baseline_stack_wr6_zero_store = function_body(
+            native_move_assembly["stack-no-peep"],
+            "lt2_stack_wr6_zero_store",
+        )
         if not re.search(
             r"^[ \t]*mov[ \t]+_lt2_reverse_high_result,[ \t]*dr12[ \t]*$",
             optimized_reverse_high_store,
@@ -2711,6 +2719,39 @@ def main():
             raise AssertionError(
                 "no-peep baseline lost the WR8 CLR-A materialization tripwire:\n"
                 f"{baseline_stack_wr8_clear_store}"
+            )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+@spx-0x0001,[ \t]*wr6[ \t]*$",
+            optimized_stack_wr6_zero_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not fold the zero-offset WR6 stack store:\n"
+                f"{optimized_stack_wr6_zero_store}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+a,r7[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r6[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0001,a[ \t]*$",
+            optimized_stack_wr6_zero_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 zero-offset WR6 stack store left byte moves behind:\n"
+                f"{optimized_stack_wr6_zero_store}"
+            )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+a,r7[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx,a[ \t]*$\n"
+            r"[ \t]*mov[ \t]+a,r6[ \t]*$\n"
+            r"[ \t]*mov[ \t]+@spx-0x0001,a[ \t]*$",
+            baseline_stack_wr6_zero_store,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "no-peep baseline lost its zero-offset WR6 byte-store tripwire:\n"
+                f"{baseline_stack_wr6_zero_store}"
             )
         if len(re.findall(
             r"^[ \t]*mov[ \t]+dr12,[ \t]*[^;\n]*_lt2_dword_values",

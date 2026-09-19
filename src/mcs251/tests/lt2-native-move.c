@@ -227,6 +227,23 @@ lt2_stack_wr8_clear_store (uint32_t value0, uint32_t value1,
                                     &local3, &local4, &local5) + clear;
 }
 
+static uint16_t __attribute__ ((noinline))
+lt2_stack_wr6_zero_store_sink (const uint16_t *value)
+  __reentrant
+{
+  return *value;
+}
+
+uint16_t __attribute__ ((noinline))
+lt2_stack_wr6_zero_store (uint16_t value)
+  __reentrant
+{
+  volatile uint8_t clear = 0;
+  uint16_t local = value;
+
+  return (lt2_stack_wr6_zero_store_sink (&local) ^ UINT16_C (0x5a5a)) + clear;
+}
+
 uint16_t
 lt2_high_immediate_init (uint8_t input)
 {
@@ -1392,6 +1409,7 @@ main (void)
       lt2_stack_wr8_clear_store (UINT32_C (0x10203040),
                                  UINT32_C (0x50607080),
                                  UINT32_C (0x90a0b0c0)) != UINT32_C (0xf1a19080) ||
+      lt2_stack_wr6_zero_store (UINT16_C (0xa1b2)) != UINT16_C (0xfbe8) ||
       lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
       lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
       lt2_remaining_immediate_iterations != 0 ||
