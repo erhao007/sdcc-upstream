@@ -1680,6 +1680,18 @@ replace {
 	mov	@spx-0x0001,wr4
 } if notVolatile
 
+// The lower WR2 tuple has the same zero-offset stack-store form.  Keep the
+// non-volatile guard so observable byte-wise writes are preserved for volatile
+// destinations.
+replace {
+	mov	a,r3
+	mov	@spx,a
+	mov	a,r2
+	mov	@spx-0x0001,a
+} by {
+	mov	@spx-0x0001,wr2
+} if notVolatile
+
 // After the wider WR14 store has been selected, the remaining high-bank
 // WR12 pair can be folded when the following move overwrites A.  Keep the
 // overwrite in the match so the byte form's final accumulator value is not
