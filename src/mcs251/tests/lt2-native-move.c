@@ -121,6 +121,26 @@ lt2_native_word_load (uint8_t input)
 }
 
 uint16_t
+lt2_forward_wr12_offset_load (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x1000);
+  uint16_t value1 = UINT16_C (0x2111);
+  uint16_t value2 = UINT16_C (0x3222);
+  uint16_t value =
+    *((__data uint16_t *)((uint8_t *)lt2_dword_values + 2));
+
+  while (input--)
+    {
+      value += 1;
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+    }
+
+  return value + value0 + value1 + value2;
+}
+
+uint16_t
 lt2_high_immediate_init (uint8_t input)
 {
   uint16_t value0 = UINT16_C (0x1234);
@@ -284,6 +304,26 @@ lt2_volatile_word_load_guard (uint8_t input)
                      lt2_volatile_word_values[9]);
 
   return value0 + value1 + value2 + value3 + value4 + input;
+}
+
+uint16_t
+lt2_volatile_forward_wr12_offset_load_guard (uint8_t input)
+{
+  uint16_t value0 = UINT16_C (0x1000);
+  uint16_t value1 = UINT16_C (0x2111);
+  uint16_t value2 = UINT16_C (0x3222);
+  uint16_t value = *((volatile __data uint16_t *)
+                     ((uint8_t *)lt2_volatile_dword_values + 2));
+
+  while (input--)
+    {
+      value += 1;
+      value0 += 1;
+      value1 += 2;
+      value2 += 3;
+    }
+
+  return value + value0 + value1 + value2;
 }
 
 uint8_t
@@ -1246,6 +1286,7 @@ main (void)
   lt2_remaining_immediate_iterations = 2;
   if (lt2_native_dword_load () != UINT32_C (0xf2235484) ||
       lt2_native_word_load (0x5a) != UINT16_C (0xe745) ||
+      lt2_forward_wr12_offset_load (2) != UINT16_C (0x9381) ||
       lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
       lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
       lt2_remaining_immediate_iterations != 0 ||
@@ -1282,6 +1323,7 @@ main (void)
 {
   if (lt2_volatile_dword_load_guard () != UINT32_C (0xf2235484) ||
       lt2_volatile_word_load_guard (0x5a) != UINT16_C (0xe745) ||
+      lt2_volatile_forward_wr12_offset_load_guard (2) != UINT16_C (0x9381) ||
       lt2_volatile_wr6_explicit_load_guard () != 0 ||
       lt2_volatile_wr6_explicit_store_guard () != 0 ||
       lt2_volatile_wr6_explicit_values[0] != UINT16_C (0x1357) ||

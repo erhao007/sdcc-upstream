@@ -903,6 +903,17 @@ def main():
         optimized_word = function_body(
             optimized_native_move, "lt2_native_word_load"
         )
+        optimized_forward_wr12_offset_load = function_body(
+            optimized_native_move, "lt2_forward_wr12_offset_load"
+        )
+        baseline_forward_wr12_offset_load = function_body(
+            native_move_assembly["no-peep"],
+            "lt2_forward_wr12_offset_load",
+        )
+        optimized_volatile_forward_wr12_offset_load = function_body(
+            optimized_native_move,
+            "lt2_volatile_forward_wr12_offset_load_guard",
+        )
         optimized_high_immediate = function_body(
             optimized_native_move, "lt2_high_immediate_init"
         )
@@ -2315,6 +2326,64 @@ def main():
                     f"LT-2 did not select native {register.upper()} "
                     f"memory load:\n{optimized_word}"
                 )
+        if not re.search(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*[^;\n]*"
+            r"_lt2_dword_values[^;\n]*\+[ \t]*"
+            r"(?:0x0002|2)\)?[ \t]*$",
+            optimized_forward_wr12_offset_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 did not select the forward nonzero-offset native "
+                "WR12 load:\n"
+                f"{optimized_forward_wr12_offset_load}"
+            )
+        if re.search(
+            r"^[ \t]*mov[ \t]+r(?:12|13),[^;\n]*"
+            r"_lt2_dword_values",
+            optimized_forward_wr12_offset_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 forward nonzero-offset WR12 load left byte reads "
+                f"behind:\n{optimized_forward_wr12_offset_load}"
+            )
+        for register, offset in ((12, 0), (13, 1)):
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{register},[ \t]*"
+                rf"[^;\n]*_lt2_dword_values[^;\n]*"
+                rf"\+[ \t]*(?:0x0002|2)[^;\n]*\+[ \t]*{offset}",
+                baseline_forward_wr12_offset_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "no-peep baseline lost the forward nonzero-offset "
+                    f"WR12 byte-load tripwire (R{register} missing):\n"
+                    f"{baseline_forward_wr12_offset_load}"
+                )
+        if re.search(
+            r"^[ \t]*mov[ \t]+wr12,[ \t]*[^;\n]*"
+            r"_lt2_volatile_dword_values",
+            optimized_volatile_forward_wr12_offset_load,
+            re.IGNORECASE | re.MULTILINE,
+        ):
+            raise AssertionError(
+                "LT-2 forward nonzero-offset WR12 load crossed the "
+                "volatile guard:\n"
+                f"{optimized_volatile_forward_wr12_offset_load}"
+            )
+        for register in (12, 13):
+            if not re.search(
+                rf"^[ \t]*mov[ \t]+r{register},[ \t]*"
+                r"[^;\n]*_lt2_volatile_dword_values",
+                optimized_volatile_forward_wr12_offset_load,
+                re.IGNORECASE | re.MULTILINE,
+            ):
+                raise AssertionError(
+                    "volatile forward nonzero-offset WR12 load lost its "
+                    f"byte-load tripwire (R{register} missing):\n"
+                    f"{optimized_volatile_forward_wr12_offset_load}"
+                )
         require_high_immediate_byte_order(optimized_high_immediate)
         swapped_high_immediate = "\n".join(
             f"\tmov\t{register},#(({low_byte} << 8) | {high_byte})"
@@ -2795,14 +2864,14 @@ def main():
         byte_count, byte_bytes = selected_move_bytes(
             native_move_listing["no-peep"], False
         )
-        if native_count != 6 or byte_count != 16:
+        if native_count != 7 or byte_count != 18:
             raise AssertionError(
                 "LT-2 isolated native-move accounting lost its expected "
                 f"instruction population: native={native_count}, "
                 f"byte-baseline={byte_count}"
             )
         isolated_saved = byte_bytes - native_bytes
-        if (byte_bytes, native_bytes, isolated_saved) != (48, 18, 30):
+        if (byte_bytes, native_bytes, isolated_saved) != (54, 21, 33):
             raise AssertionError(
                 "LT-2 isolated native-move byte delta changed: "
                 f"{byte_bytes}->{native_bytes} (-{isolated_saved})"
