@@ -476,6 +476,16 @@ replace {
 	mov	(%1 + %3),wr14
 } if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
 
+// Apply the same bounded reverse-order fold to the disjoint WR12 pair.  Keep
+// it after the wider DR12 rule and require a high-byte offset of at least +2
+// so the fixed base/+1 form remains the canonical low-offset case.
+replace {
+	mov	(%1 + %2),r13
+	mov	(%1 + %3),r12
+} by {
+	mov	(%1 + %3),wr12
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
 replace {
 	mov	(%1 + 0),r8
 	mov	(%1 + 1),r9
