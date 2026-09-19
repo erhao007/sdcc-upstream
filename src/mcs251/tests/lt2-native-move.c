@@ -140,6 +140,13 @@ lt2_forward_wr12_offset_load (uint8_t input)
   return value + value0 + value1 + value2;
 }
 
+uint32_t
+lt2_stack_wr14_load (uint32_t value0, uint32_t value1, uint32_t value2)
+  __reentrant
+{
+  return value0 | value1 | value2;
+}
+
 uint16_t
 lt2_high_immediate_init (uint8_t input)
 {
@@ -1287,6 +1294,9 @@ main (void)
   if (lt2_native_dword_load () != UINT32_C (0xf2235484) ||
       lt2_native_word_load (0x5a) != UINT16_C (0xe745) ||
       lt2_forward_wr12_offset_load (2) != UINT16_C (0x9381) ||
+      lt2_stack_wr14_load (UINT32_C (0x10203040),
+                           UINT32_C (0x50607080),
+                           UINT32_C (0x90a0b0c0)) != UINT32_C (0xd0e0f0c0) ||
       lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
       lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
       lt2_remaining_immediate_iterations != 0 ||

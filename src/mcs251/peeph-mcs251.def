@@ -1518,6 +1518,22 @@ replace {
 	mov	wr6,@spx-0x%2
 } if inSequence('1' %1 %2), notUsed('a')
 
+// The frozen high-bank WR14 tuple can use the same stack-relative indexed
+// form.  Match the following byte fetch as context: it proves that the
+// accumulator value overwritten by the native load is dead, without relying
+// on the generic notUsed('a') hook (which is intentionally conservative for
+// the accumulator).
+replace {
+	mov	a,@spx-0x%1
+	mov	r15,a
+	mov	a,@spx-0x%2
+	mov	r14,a
+	mov	a,@spx-0x%3
+} by {
+	mov	wr14,@spx-0x%2
+	mov	a,@spx-0x%3
+} if inSequence('1' %1 %2), inSequence('1' %2 %3)
+
 replace {
 	mov	a,@spx-0x%1
 	mov	r5,a
