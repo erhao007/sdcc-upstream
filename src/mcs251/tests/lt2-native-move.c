@@ -147,6 +147,33 @@ lt2_stack_wr14_load (uint32_t value0, uint32_t value1, uint32_t value2)
   return value0 | value1 | value2;
 }
 
+static uint32_t __attribute__ ((noinline))
+lt2_stack_wr14_store_sink (const uint32_t *value0,
+                           const uint32_t *value1,
+                           const uint32_t *value2,
+                           const uint32_t *value3,
+                           const uint32_t *value4,
+                           const uint32_t *value5)
+  __reentrant
+{
+  return *value0 ^ *value1 ^ *value2 ^ *value3 ^ *value4 ^ *value5;
+}
+
+uint32_t __attribute__ ((noinline))
+lt2_stack_wr14_store (uint32_t value0, uint32_t value1, uint32_t value2)
+  __reentrant
+{
+  uint32_t local0 = value0;
+  uint32_t local1 = value1;
+  uint32_t local2 = value2;
+  uint32_t local3 = value0 + value1;
+  uint32_t local4 = value1 + value2;
+  uint32_t local5 = value2 + value0;
+
+  return lt2_stack_wr14_store_sink (&local0, &local1, &local2,
+                                    &local3, &local4, &local5);
+}
+
 uint16_t
 lt2_high_immediate_init (uint8_t input)
 {
@@ -1297,6 +1324,9 @@ main (void)
       lt2_stack_wr14_load (UINT32_C (0x10203040),
                            UINT32_C (0x50607080),
                            UINT32_C (0x90a0b0c0)) != UINT32_C (0xd0e0f0c0) ||
+      lt2_stack_wr14_store (UINT32_C (0x10203040),
+                            UINT32_C (0x50607080),
+                            UINT32_C (0x90a0b0c0)) != UINT32_C (0xf1a19080) ||
       lt2_high_immediate_init (2) != UINT16_C (0xd298) ||
       lt2_remaining_immediate_init () != UINT16_C (0xa51e) ||
       lt2_remaining_immediate_iterations != 0 ||

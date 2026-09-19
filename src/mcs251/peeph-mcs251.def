@@ -1562,6 +1562,20 @@ replace {
 } if inSequence('1' %1 %2), notUsed('a')
 
 // Merge byte-pair hardware-stack stores into native 16-bit WR stores.
+// The high-bank tuple leaves A equal to R14.  Keep the following move to R13
+// in the match and replacement so the native store preserves the byte form's
+// observable accumulator value while still folding the two stack writes.
+replace {
+	mov	a,r15
+	mov	@spx-0x%1,a
+	mov	a,r14
+	mov	@spx-0x%2,a
+	mov	a,r13
+} by {
+	mov	@spx-0x%2,wr14
+	mov	a,r13
+} if inSequence('1' %1 %2)
+
 replace {
 	mov	a,r7
 	mov	@spx-0x%1,a
