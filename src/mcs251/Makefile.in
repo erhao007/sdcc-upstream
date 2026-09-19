@@ -180,6 +180,7 @@ check: all
 		--high-first-wr12-wr0-source $(srcdir)/tests/lt2-high-first-wr12-wr0.c \
 		--high-first-wr4-wr8-source $(srcdir)/tests/lt2-high-first-wr4-wr8.c \
 		--low-first-wr0-wr12-source $(srcdir)/tests/lt2-low-first-wr0-wr12.c \
+		--low-first-wr0-wr14-source $(srcdir)/tests/lt2-low-first-wr0-wr14.c \
 		--high-first-wr8-wr12-source $(srcdir)/tests/lt2-high-first-wr8-wr12.c \
 		--high-first-wr8-wr2-source $(srcdir)/tests/lt2-high-first-wr8-wr2.c \
 		--low-first-wr2-wr8-source $(srcdir)/tests/lt2-low-first-wr2-wr8.c \
