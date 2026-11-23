@@ -72,6 +72,15 @@ def run(command, **kwargs):
     return completed
 
 
+def compile_failed(completed):
+    # Match diagnostic severity, not words in filenames or warning text.
+    return completed.returncode != 0 or re.search(
+        r"^[ \t]*(?:.*:\d+:\s*|.*\(\d+\)\s*:\s*|at \d+:\s*)?"
+        r"(?:(?:syntax|internal|fatal)\s+)?error(?:\s+[0-9]+)?:|"
+        r"^\?AS(?:xxxx|link)-(?:Error\b|Internal-|Warning-Undefined\b)",
+        completed.stdout + "\n" + completed.stderr, re.I | re.M) is not None
+
+
 def run_ok(command, **kwargs):
     completed = run(command, **kwargs)
     if completed.returncode != 0:
@@ -159,22 +168,22 @@ def build_directed_sdcc(ralloc2_source, sdcc, workdir,
         "ralloc2-directed-link\n"
         "ralloc2-directed-main:\n"
         "\t$(CC) $(CFLAGS) $(CPPFLAGS) -Imcs251 "
-        "-c $(MCS251_MAIN) -o $(DIRECTED_MAIN)\n"
+        '-c "$(MCS251_MAIN)" -o "$(DIRECTED_MAIN)"\n'
         "ralloc2-directed-ralloc2:\n"
         "\t$(CXX) $(CXXFLAGS) $(CPPFLAGS) "
-        "$(MCS251_RALLOC2_DEFINES) -c $(MCS251_RALLOC2) "
-        "-o $(DIRECTED_RALLOC2)\n"
+        '$(MCS251_RALLOC2_DEFINES) -c "$(MCS251_RALLOC2)" '
+        '-o "$(DIRECTED_RALLOC2)"\n'
         "ralloc2-directed-support:\n"
-        "\t$(CC) $(CFLAGS) $(CPPFLAGS) -c $(MCS251_SUPPORT) "
-        "-o $(DIRECTED_SUPPORT)\n"
+        '\t$(CC) $(CFLAGS) $(CPPFLAGS) -c "$(MCS251_SUPPORT)" '
+        '-o "$(DIRECTED_SUPPORT)"\n'
         "ralloc2-directed-gen:\n"
         "\t$(CC) $(CFLAGS) $(CPPFLAGS) $(MCS251_GEN_DEFINES) "
-        "-c $(MCS251_GEN) -o $(DIRECTED_GEN)\n"
+        '-c "$(MCS251_GEN)" -o "$(DIRECTED_GEN)"\n'
         "ralloc2-directed-link:\n"
-        "\t$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $(DIRECTED_SDCC) "
+        '\t$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$(DIRECTED_SDCC)" '
         "$(SLIBOBJS) $(OBJECTS) "
         "$(filter-out mcs251/port.a,$(PORT_LIBS)) "
-        "$(DIRECTED_PORT) $(LIBDIRS) $(LIBS)\n")
+        '"$(DIRECTED_PORT)" $(LIBDIRS) $(LIBS)\n')
 
     make_base = ["make", "-s", "-f", "Makefile", "-f", str(extra_makefile)]
     directed_ralloc2 = workdir / "ralloc2.o"
@@ -320,8 +329,9 @@ def simulate(s51, ihx_path, expected_xdata=None, require_status=True,
 def listed_instructions(listing):
     """Yield (encoded-byte-count, instruction) pairs from an ASxxxx list."""
     line_pattern = re.compile(
-        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+(.*?)[ \t]+"
-        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9A-Fa-f]{2}(?:[ `*+pqrsuv][0-9A-Fa-f]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
     )
     for line in listing.read_text(errors="replace").splitlines():
         match = line_pattern.match(line)
@@ -339,8 +349,9 @@ def selected_pair_copy_bytes(listing, function_name, native_text,
         for text in ((native_text,) if native else byte_texts)
     }
     line_pattern = re.compile(
-        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+(.*?)[ \t]+"
-        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9A-Fa-f]{2}(?:[ `*+pqrsuv][0-9A-Fa-f]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
     )
     label_pattern = re.compile(
         r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+[0-9]+[ \t]+"
@@ -650,7 +661,8 @@ def main():
              ("-DLT2_LOW_FIRST_WR14_WR6_RUNTIME",))
         )
 
-    with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
+    # Exercise native build path quoting on every gate run.
+    with tempfile.TemporaryDirectory(prefix="ralloc2-directed- ") as td:
         tdp = Path(td)
         directed = build_directed_sdcc(args.ralloc2_source, args.sdcc, tdp)
 
@@ -665,8 +677,7 @@ def main():
                      "--data-loc", data_loc, "-o", str(ihx),
                      str(tdp / f"{stem}.c")], cwd=tdp / "bin")
                 output = completed.stdout + completed.stderr
-                if completed.returncode != 0 or \
-                        re.search(r"error|Undefined", output, re.I):
+                if compile_failed(completed):
                     raise AssertionError(
                         f"{name}/{model}: directed compilation failed"
                         f"({completed.returncode}):\n{output[-800:]}")
@@ -817,8 +828,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"mulreg probe ({suffix}) link failed:\n{output[-800:]}")
             sink_address = map_symbol_address(ihx.with_suffix(".map"),
@@ -842,8 +852,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"pointer-register probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1044,8 +1053,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"class-5 probe ({stem}/{suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1148,8 +1156,7 @@ def main():
                 [str(compiler), "-mmcs251", *flags, "-o", str(ihx),
                  str(tdp / f"{phase2a_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"phase-2A probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1333,8 +1340,7 @@ def main():
              "-o", str(layout_mut_ihx), str(tdp / f"{phase2a_stem}.c")],
             cwd=tdp / "bin")
         layout_mut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", layout_mut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 "pointer-layout mutation did not compile/link:\n"
                 f"{layout_mut_output[-800:]}")
@@ -1402,8 +1408,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{agg_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"aggregate probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1487,8 +1492,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{call_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"class-3 probe ({suffix}) link failed:\n{output[-800:]}")
             sink_address = map_symbol_address(ihx.with_suffix(".map"),
@@ -1639,8 +1643,7 @@ def main():
              "--data-loc", "0x38", "-o", str(callmut_ihx),
              str(tdp / f"{call_stem}.c")], cwd=tdp / "bin")
         callmut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", callmut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 f"call-priority mutation compile failed:\n"
                 f"{callmut_output[-500:]}")
@@ -1673,8 +1676,7 @@ def main():
 
         production_ckd = compile_ckd_add(args.sdcc, "production")
         production_ckd_output = production_ckd.stdout + production_ckd.stderr
-        if production_ckd.returncode != 0 or \
-                re.search(r"error|Undefined", production_ckd_output, re.I):
+        if compile_failed(production_ckd):
             raise AssertionError(
                 "production allocator cannot assemble ckd_add/model-large:\n"
                 f"{production_ckd_output[-800:]}")
@@ -1713,8 +1715,7 @@ def main():
                  str(args.printf_large_source), "-o", str(asm_path)],
                 cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or re.search(
-                    r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"printf_large ({suffix}) compilation failed:\n"
                     f"{output[-800:]}")
@@ -1756,8 +1757,7 @@ def main():
                  "-o", str(ihx), str(tdp / f"{spill_copy_stem}.c")],
                 cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or re.search(
-                    r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"spill-copy probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1807,8 +1807,7 @@ def main():
              "--data-loc", "0x38", "-o", str(sirmut_ihx),
              str(tdp / "fx-aggregate-sirmut.c")], cwd=tdp / "bin")
         sirmut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", sirmut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 f"sir-adoption mutation compile failed:\n"
                 f"{sirmut_output[-500:]}")

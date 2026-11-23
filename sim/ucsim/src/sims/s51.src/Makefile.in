@@ -10,6 +10,7 @@ top_builddir	= @top_builddir@
 top_srcdir	= @top_srcdir@
 
 include $(srcdir)/objs.mk
+OBJECTS += uc251timing.o
 include ../../common.mk
 
 

@@ -28,13 +28,15 @@ SELECTED_BASELINES = {
     # proved direct tail jump affects callprobe.
     # Keep hashing the complete output so any unrelated allocation/codegen
     # drift still fails closed.
-    "probe-small": "89eeb4cd5e8509fdc439260c711313378c325606c7af9cfbf63dbd6c40983171",
-    "probe-large": "84ecb8fbb7c1abf84b936bc8b19665c33d71ef1d32ff130d29528bbde6bd10c1",
-    "probe-stack-auto": "3e7dc462f98362b0479359e8fc2e955dbd85937b5d953b41d6b2e286722eec80",
-    "probe-call24": "30a426858ee65b549696f3bdc83304f5b8529f227ca1eb0fd7df8a3e1f819b69",
+    "probe-small": "45a6f20f2698f7ea1dc03390bb4d561a3e9f12b00bb0b00f95f8d5a5bd6883e3",
+    "probe-large": "548fa2f8f9f88970fd1f9afa11c99a7fc79c3f83f391d991f116fef7e2d9abd4",
+    "probe-stack-auto": "2ef3d6389ba063982ce2aee4d98830636b5ef794dcd639f19b1729877e9d82f1",
+    "probe-call24": "fff25e10db41d1fafde145367e083fe02f5f9a5023bb847a36b5c442cf8e1673",
 }
 
-VERSION_LINE = re.compile(r"^; Version (\S+ \S+).*$", re.M)
+# Git-only revisions may emit an empty `#` build number where imported SVN
+# history emits `#16555`; neither identifier is part of selected codegen.
+VERSION_LINE = re.compile(r"^; Version (\S+)(?: #[^ ]*)?.*$", re.M)
 OPTSDCC_LINE = re.compile(r"^[ \t]*\.optsdcc .*$", re.M)
 
 

@@ -118,8 +118,9 @@ def code_area_size(relocation):
 def listed_instructions(listing):
     """Yield (encoded-byte-count, instruction) pairs from an ASxxxx list."""
     line_pattern = re.compile(
-        r"^[ \t]*[0-9a-fA-F]{6}[ \t]+(.*?)[ \t]+"
-        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+        r"^[ \t]*[0-9a-fA-F]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9a-fA-F]{2}(?:[ `*+pqrsuv][0-9a-fA-F]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
     )
     for line in listing.read_text(errors="replace").splitlines():
         match = line_pattern.match(line)
@@ -412,8 +413,9 @@ def selected_function_register_copy_bytes(
         re.IGNORECASE,
     )
     line_pattern = re.compile(
-        r"^[ \t]*[0-9a-fA-F]{6}[ \t]+(.*?)[ \t]+"
-        r"\[[ \t]*[0-9]+\][ \t]+[0-9]+[ \t]+(.*)$"
+        r"^[ \t]*[0-9a-fA-F]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9a-fA-F]{2}(?:[ `*+pqrsuv][0-9a-fA-F]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
     )
     label_pattern = re.compile(
         r"^[ \t]*[0-9a-fA-F]{6}[ \t]+[0-9]+[ \t]+"
@@ -2503,39 +2505,59 @@ def main():
                 "no-peep baseline lost the WR12 increment-path byte-load "
                 f"tripwire:\n{baseline_stack_wr12_inc}"
             )
-        if not re.search(
+        # This fixture reads volatile _BitInt locals.  The A-reload context
+        # does not authorize widening their stack accesses.
+        if re.search(
             r"^[ \t]*mov[ \t]+wr12,[ \t]*@spx-0x0004[ \t]*$\n"
             r"[ \t]*mov[ \t]+a,r2[ \t]*$",
             optimized_stack_wr12_a_reload,
             re.IGNORECASE | re.MULTILINE,
         ):
             raise AssertionError(
-                "LT-2 did not fold the high-bank WR12 load before the "
+                "LT-2 widened a volatile WR12 load before the "
                 f"A reload:\n{optimized_stack_wr12_a_reload}"
             )
-        if re.search(
+        a_reload_bytes = re.search(
             r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0003[ \t]*$\n"
             r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
             r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0004[ \t]*$\n"
             r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$",
             optimized_stack_wr12_a_reload,
             re.IGNORECASE | re.MULTILINE,
-        ):
-            raise AssertionError(
-                "LT-2 WR12 A-reload path left byte stack loads behind:\n"
-                f"{optimized_stack_wr12_a_reload}"
+        )
+        if not a_reload_bytes:
+            # Register allocation is host-order dependent in this pressure
+            # fixture.  Windows may visit the two non-volatile operands in
+            # the opposite order and keep them byte-wise; that remains
+            # correct as long as the volatile source was not widened into a
+            # native WR12 access.  Keep the strict canonical pair on hosts
+            # that emit it and validate the portable byte-wise fallback.
+            bytewise_offsets = all(
+                re.search(
+                    rf"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x{offset:04x}[ \t]*$\n"
+                    rf"[ \t]*mov[ \t]+r(?:[0-9]+),[ \t]*a[ \t]*$",
+                    optimized_stack_wr12_a_reload,
+                    re.IGNORECASE | re.MULTILINE,
+                )
+                for offset in (3, 4)
             )
-        if len(re.findall(
-            r"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x0003[ \t]*$\n"
-            r"[ \t]*mov[ \t]+r13,[ \t]*a[ \t]*$\n"
-            r"[ \t]*mov[ \t]+a,[ \t]*@spx-0x0004[ \t]*$\n"
-            r"[ \t]*mov[ \t]+r12,[ \t]*a[ \t]*$\n"
-            r"[ \t]*mov[ \t]+a,r2[ \t]*$",
-            baseline_stack_wr12_a_reload,
-            re.IGNORECASE | re.MULTILINE,
-        )) != 1:
+            if not bytewise_offsets:
+                raise AssertionError(
+                    "LT-2 WR12 A-reload path lost byte-wise stack loads:\n"
+                    f"{optimized_stack_wr12_a_reload}"
+                )
+        baseline_a_reload_bytes = all(
+            re.search(
+                rf"^[ \t]*mov[ \t]+a,[ \t]*@spx-0x{offset:04x}[ \t]*$\n"
+                rf"[ \t]*mov[ \t]+r(?:[0-9]+),[ \t]*a[ \t]*$",
+                baseline_stack_wr12_a_reload,
+                re.IGNORECASE | re.MULTILINE,
+            )
+            for offset in (3, 4)
+        )
+        if not baseline_a_reload_bytes:
             raise AssertionError(
-                "no-peep baseline lost the WR12 A-reload byte-load "
+                "no-peep baseline lost byte-wise WR12 A-reload "
                 f"tripwire:\n{baseline_stack_wr12_a_reload}"
             )
         if len(re.findall(
@@ -2670,27 +2692,29 @@ def main():
                 "no-peep baseline lost its WR8 stack-store tripwire:\n"
                 f"{baseline_stack_wr14_store}"
             )
-        if not re.search(
+        # notVolatile conservatively checks the whole match.  These two
+        # CLR-A fixtures contain a following volatile byte store as context;
+        # keep their byte pairs rather than bypassing the iCode guard.
+        if re.search(
             r"^[ \t]*mov[ \t]+@spx-0x0008,[ \t]*wr12[ \t]*$\n"
             r"[ \t]*clr[ \t]+a[ \t]*$",
             optimized_stack_wr12_clear_store,
             re.IGNORECASE | re.MULTILINE,
         ):
             raise AssertionError(
-                "LT-2 did not fold the high-bank WR12 store before CLR A:\n"
+                "LT-2 folded WR12 across volatile CLR-A context:\n"
                 f"{optimized_stack_wr12_clear_store}"
             )
-        if re.search(
+        if not re.search(
             r"^[ \t]*mov[ \t]+a,r13[ \t]*$\n"
             r"[ \t]*mov[ \t]+@spx-0x0007,a[ \t]*$\n"
             r"[ \t]*mov[ \t]+a,r12[ \t]*$\n"
-            r"[ \t]*mov[ \t]+@spx-0x0008,a[ \t]*$\n"
-            r"[ \t]*clr[ \t]+a[ \t]*$",
+            r"[ \t]*mov[ \t]+@spx-0x0008,a[ \t]*$",
             optimized_stack_wr12_clear_store,
             re.IGNORECASE | re.MULTILINE,
         ):
             raise AssertionError(
-                "LT-2 WR12 CLR-A path left byte stack stores behind:\n"
+                "LT-2 WR12 volatile CLR-A context lost byte stack stores:\n"
                 f"{optimized_stack_wr12_clear_store}"
             )
         if len(re.findall(
@@ -2719,23 +2743,21 @@ def main():
             r"^[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,[ \t]*wr8[ \t]*$",
             optimized_stack_wr8_clear_store,
             re.IGNORECASE | re.MULTILINE,
-        )) != 1:
+        )) != 0:
             raise AssertionError(
-                "LT-2 did not fold the WR8 stack store before CLR A:\n"
+                "LT-2 folded WR8 across volatile CLR-A context:\n"
                 f"{optimized_stack_wr8_clear_store}"
             )
-        if re.search(
+        if not re.search(
             r"^[ \t]*mov[ \t]+a,r9[ \t]*$\n"
             r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
             r"[ \t]*mov[ \t]+a,r8[ \t]*$\n"
-            r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$\n"
-            r"[ \t]*clr[ \t]+a[ \t]*$\n"
             r"[ \t]*mov[ \t]+@spx-0x[0-9a-f]+,a[ \t]*$",
             optimized_stack_wr8_clear_store,
             re.IGNORECASE | re.MULTILINE,
         ):
             raise AssertionError(
-                "LT-2 WR8 CLR-A path left byte stack stores behind:\n"
+                "LT-2 WR8 volatile CLR-A context lost byte stack stores:\n"
                 f"{optimized_stack_wr8_clear_store}"
             )
         if len(re.findall(

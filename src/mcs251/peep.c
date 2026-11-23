@@ -342,11 +342,12 @@ scan4op (lineNode **pl, const char *pReg, const char *untilOp,
             }
         }
 
-      /* found pReg? */
-      p = strchr ((*pl)->line, '\t');
+      /* Inline assembly may separate the opcode with spaces.  Its parsed
+         register masks are still valid and must participate in liveness. */
+      p = strpbrk ((*pl)->line, " \t");
       if (p)
         {
-          /* skip '\t' */
+          /* skip the instruction separator */
           p++;
 
           /* when looking for push or pop and we find a direct access of sp: abort */
