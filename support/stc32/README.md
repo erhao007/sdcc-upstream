@@ -60,6 +60,9 @@ it to the current clean Git source state.  `tools/package_install.py` creates a
 deterministic platform package plus checksum and manifest sidecars, and
 `tools/verify_release_assets.py` reopens the archive and verifies every file
 before any workflow artifact or GitHub Release can be published.
+Package platform identities are `linux-x86_64`, `linux-arm64`, `macos-arm64`,
+and `windows-x86_64`; Linux ARM64 uses native `aarch64` build and validation
+runners.
 `tools/validate_package_install.py` then extracts the package into a fresh
 directory, rejects temporary files and caller-supplied source/build paths, runs
 the packaged compiler without `SDCC_HOME` or `COMPILER_PATH`, and compiles the

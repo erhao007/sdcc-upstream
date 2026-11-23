@@ -32,6 +32,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "tests/package/mt5d_smoke.c"
 EPHEMERAL_SUFFIXES = {".log", ".tmp", ".temp", ".pyc", ".pyo"}
 EPHEMERAL_PARTS = {"__pycache__", ".pytest_cache"}
 BUILD_METADATA_SUFFIXES = {".la"}
+VERSION_PLATFORM_MARKERS = {"macos-arm64": "Mac OS X arm64"}
 
 
 def normalized_machine(value: str) -> str:
@@ -199,6 +200,15 @@ def first_version_line(output: str, marker: str | None = None) -> str:
     return lines[0]
 
 
+def verify_compiler_platform_marker(version: str, platform: str) -> None:
+    expected = VERSION_PLATFORM_MARKERS.get(platform)
+    if expected and expected not in version:
+        raise SystemExit(
+            f"unpacked compiler version does not identify {platform}: "
+            f"expected {expected!r}"
+        )
+
+
 def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
              native_compiler: str, forbidden: list[str], output: Path) -> dict:
     verify_platform(asset_dir, tag, source_commit, platform)
@@ -245,6 +255,7 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
         commands.append(record)
         compiler_version = first_version_line(
             version_result.stdout + "\n" + version_result.stderr, "SDCC :")
+        verify_compiler_platform_marker(compiler_version, platform)
         if compiler_version != toolchain.get("sdcc_version"):
             raise SystemExit("unpacked compiler version does not match package manifest")
 

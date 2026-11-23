@@ -35,6 +35,7 @@ import verify_release_assets  # noqa: E402
 
 PLATFORM_BY_HOST = {
     ("Darwin", "arm64"): "macos-arm64",
+    ("Linux", "aarch64"): "linux-arm64",
     ("Linux", "x86_64"): "linux-x86_64",
     ("Windows", "amd64"): "windows-x86_64",
 }
@@ -426,6 +427,45 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing release asset", result.stderr)
 
+    def test_linux_arm64_package_metadata_round_trip(self) -> None:
+        self.assertEqual(
+            package_install.PLATFORMS["linux-arm64"],
+            ("Linux", "aarch64", "tar.gz"),
+        )
+        self.assertEqual(
+            verify_release_assets.PLATFORMS["linux-arm64"],
+            ("Linux", "aarch64", ".tar.gz"),
+        )
+        self.assertEqual(
+            PLATFORM_BY_HOST[("Linux", "aarch64")], "linux-arm64"
+        )
+
+        self.platform = "linux-arm64"
+        self.host_os = "Linux"
+        self.host_arch = "aarch64"
+        self._write_manifests()
+        self._run_packager()
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = self.output / (
+            "openstc32-toolchain-test-release-linux-arm64.tar.gz"
+        )
+        self.assertTrue(package.is_file())
+
+    def test_macos_arm64_version_label_matches_package_platform(self) -> None:
+        validate_package_install.verify_compiler_platform_marker(
+            "SDCC : mcs251 4.6.0 #1 (Mac OS X arm64)", "macos-arm64"
+        )
+        with self.assertRaisesRegex(
+            SystemExit, "does not identify macos-arm64"
+        ):
+            validate_package_install.verify_compiler_platform_marker(
+                "SDCC : mcs251 4.6.0 #1 (Mac OS X ppc)", "macos-arm64"
+            )
+        validate_package_install.verify_compiler_platform_marker(
+            "SDCC : mcs251 4.6.0 #1 (Linux)", "linux-arm64"
+        )
+
     def test_package_is_deterministic_and_rejects_build_paths(self) -> None:
         self._run_packager()
         second = self.root / "dist-second"
@@ -661,6 +701,10 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn("refusing to mutate existing release", workflow)
         self.assertIn("validate_package_install.py", workflow)
         self.assertIn("--require-validation", workflow)
+        self.assertIn("platform: linux-arm64", workflow)
+        self.assertIn("runner: ubuntu-24.04-arm", workflow)
+        publish_job = workflow.split("  publish-release:", 1)[1]
+        self.assertIn("--platform linux-arm64", publish_job)
         for name in ("ci.yml", "platforms.yml"):
             branch_workflow = (REPOSITORY / ".github/workflows" / name).read_text(
                 encoding="utf-8"
@@ -669,6 +713,12 @@ class ReleaseToolTests(unittest.TestCase):
             self.assertIn("--require-validation", branch_workflow)
             self.assertIn('--forbid-path "$PREFIX"', branch_workflow)
             self.assertIn('--forbid-path "$RUNNER_TEMP"', branch_workflow)
+        platform_workflow = (
+            REPOSITORY / ".github/workflows/platforms.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("  linux-arm64:", platform_workflow)
+        self.assertIn("needs: [linux-arm64, macos-arm64, windows-x86_64]",
+                      platform_workflow)
 
         build_script = (
             REPOSITORY / "support/stc32/scripts/build-toolchain.sh"

@@ -70,10 +70,63 @@ public:
   virtual t_mem write(t_mem val);
 };
 
+/* STC32G12K128 has 128 KiB of CODE at 0xFE0000..0xFFFFFF.  Keep the
+   existing low 0x000000..0x01FFFF view as a compatibility alias without
+   allocating a sparse 16 MiB cl_address_space. */
+class cl_mcs251_rom_address_space: public cl_address_space
+{
+public:
+  cl_mcs251_rom_address_space(const char *id);
+
+  static bool physical_address(t_addr addr);
+  static t_addr backing_address(t_addr addr);
+
+  virtual bool valid_address(t_addr addr);
+  virtual t_addr inc_address(t_addr addr, int val);
+  virtual t_addr inc_address(t_addr addr);
+  virtual t_addr validate_address(t_addr addr);
+
+  virtual t_mem read(t_addr addr);
+  virtual t_mem read(t_addr addr, enum hw_cath skip);
+  virtual t_mem get(t_addr addr);
+  virtual t_mem write(t_addr addr, t_mem val);
+  virtual void set(t_addr addr, t_mem val);
+  virtual void download(t_addr addr, t_mem val);
+  virtual class cl_memory_cell *get_cell(t_addr addr);
+  virtual int get_cell_flag(t_addr addr);
+  virtual bool get_cell_flag(t_addr addr, enum cell_flag flag);
+  virtual void set_cell_flag(t_addr addr, bool set_to,
+                             enum cell_flag flag);
+  virtual void set_cell_flag(t_addr start_addr, t_addr end_addr,
+                             bool set_to, enum cell_flag flag);
+  virtual void set_brk(t_addr addr, class cl_brk *brk);
+  virtual void del_brk(t_addr addr, class cl_brk *brk);
+};
+
 class cl_uc251: public cl_uc89c51r
 {
 public:
   cl_uc251(struct cpu_entry *Itype, class cl_sim *asim);
+  virtual ~cl_uc251(void);
+  virtual int init(void);
+  virtual const char *gdb_architecture(void) const { return "mcs251"; }
+  virtual const char *gdb_feature_name(void) const
+    { return "org.gnu.gdb.mcs251.core"; }
+  virtual int gdb_register_count(void) const { return 43; }
+  virtual int gdb_pc_register(void) const { return 42; }
+  virtual const char *gdb_register_name(int nr) const;
+  virtual const char *gdb_register_type(int nr) const;
+  virtual int gdb_register_bitsize(int nr) const;
+  virtual bool gdb_read_register(int nr, t_mem *value);
+  virtual bool gdb_supports_frame_pc(void) const { return true; }
+  virtual enum gdb_frame_pc_status gdb_read_frame_pc(t_addr stack_offset,
+                                                      t_mem *value);
+  virtual bool gdb_read_stack_byte(t_addr stack_offset, t_mem *value);
+  virtual bool gdb_validate_register(int nr, t_mem value) const;
+  virtual bool gdb_write_register(int nr, t_mem value);
+  virtual bool gdb_validate_registers(const t_mem *values, int count) const;
+  virtual bool gdb_write_registers(const t_mem *values, int count);
+  virtual void reset(void);
 
   // MCS-251 probe/regression mode must stop on unsupported encodings.  Keep
   // the legacy cl_uc behaviour for the shared mcs51 core.
@@ -165,10 +218,20 @@ public:
   int exec_0b(t_mem sub, int dec);        // 0B/1B-prefixed (INC/DEC family)
 
 protected:
+  // Optional LT-2 profile state.  The normative system-clock counter is
+  // deliberately separate from the inherited uCsim tick/timer domain.
+  int cycle_profile_state;          // 0=off, 1=approved profile, -1=invalid
+  class cl_ticker *stc32_sysclk;
+  int cycle_before_instruction(t_addr addr);
+  bool cycle_branch_taken(const char *id, t_addr addr);
+  t_mem cycle_peek_r8(int n);
+  t_mem cycle_peek_dir8(t_mem addr);
+
   t_mem rfile[24];                  // CPU register file R8-R31 (R11 alias of ACC)
   // Bitmap of ROM cells loaded from the hex file (1 bit per ROM byte).
   // Used by read_edata's von-Neumann mirror to tell loaded 0xFF data from
-  // empty (erased) ROM.  Covers the full 128 KiB ROM window.
+  // empty (erased) ROM.  Tracks bytes loaded through the historical low
+  // CODE view only; physical 0xFE0000+ CODE must not alias low EDATA reads.
   unsigned char rom_loaded[0x20000 / 8];
 
   // The inherited 8051 model only decodes its 64 KiB ROM chip.  MCS-251

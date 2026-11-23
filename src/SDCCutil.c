@@ -762,7 +762,9 @@ getBuildEnvironment (void)
 #elif defined(__BORLANDC__)
   return "BORLANDC";
 #elif defined(__APPLE__)
-#if defined(__i386__)
+#if defined(__arm64__) || defined(__aarch64__)
+  return "Mac OS X arm64";
+#elif defined(__i386__)
   return "Mac OS X i386";
 #elif defined(__x86_64__)
   return "Mac OS X x86_64";

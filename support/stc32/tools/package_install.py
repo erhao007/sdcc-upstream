@@ -27,6 +27,7 @@ from install_identity import RELEASE_SCHEMA
 TOKEN = re.compile(r"^[A-Za-z0-9._-]+$")
 PLATFORMS = {
     "linux-x86_64": ("Linux", "x86_64", "tar.gz"),
+    "linux-arm64": ("Linux", "aarch64", "tar.gz"),
     "macos-arm64": ("Darwin", "arm64", "tar.gz"),
     "windows-x86_64": ("Windows", "AMD64", "zip"),
 }
