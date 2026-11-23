@@ -1501,23 +1501,12 @@ replace {
 }
 
 
-// Merge byte-pair hardware-stack loads into native 16-bit WR loads.
-// The generator ships 16-bit stack operands through the accumulator one
-// byte at a time:  mov a,@spx-0xNNNN; mov r7,a; mov a,@spx-0x(NNNN+1);
-// mov r6,a  (10 bytes) becomes the native little-endian word load
-// mov wr6,@spx-0x(NNNN+1)  (4 bytes, 6 bytes saved).  inSequence() proves
-// the hex offsets are consecutive.  The byte order was verified against
-// QEMU: WRj loads Rj from the lower address and Rj+1 from the higher one,
-// which is exactly what the accumulator pair produced.
-replace {
-	mov	a,@spx-0x%1
-	mov	r7,a
-	mov	a,@spx-0x%2
-	mov	r6,a
-} by {
-	mov	wr6,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
-
+// Merge non-volatile byte-pair hardware-stack accesses only.
+// Widening a volatile access would change its byte-wise width and order.
+// Guard the whole matched iCode range, including accumulator context.
+// Unconditional low-bank word loads are deliberately absent: the byte
+// sequence leaves A live, and mcs251notUsed('a') always returns false.
+// High-bank loads below either retain a proven overwrite or restore A.
 // The frozen high-bank WR14 tuple can use the same stack-relative indexed
 // form.  Match the following byte fetch as context: it proves that the
 // accumulator value overwritten by the native load is dead, without relying
@@ -1532,7 +1521,7 @@ replace {
 } by {
 	mov	wr14,@spx-0x%2
 	mov	a,@spx-0x%3
-} if inSequence('1' %1 %2), inSequence('1' %2 %3)
+} if inSequence('1' %1 %2), inSequence('1' %2 %3), notVolatile
 
 // The remaining high-bank pair is a WR12 load.  Preserve the following
 // accumulator reload so the native form has the same observable A value as
@@ -1547,7 +1536,7 @@ replace restart {
 } by {
 	mov	wr12,@spx-%2
 	mov	a,r15
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
 // The increment path keeps A live only until the carry-propagating R15
 // increment reloads it.  Preserve that reload while folding the preceding
@@ -1563,10 +1552,13 @@ replace restart {
 	mov	wr12,@spx-%2
 	inc	r15
 	mov	a,r15
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
-// Any following move into A overwrites the high byte left by the byte form.
-// Preserve that write while folding the preceding high-bank WR12 stack load.
+// An arbitrary following MOV into A can also read its old value (ACC/R11,
+// including direct-address aliases).  Restore the byte form's final A before
+// that MOV instead of assuming that every source is independent of A.
+// Use the direct ACC destination: inherited rule 177.c does not recognize
+// R11 as an A alias and would remove an adjacent MOV A,Rn restoration.
 replace restart {
 	mov	a,@spx-%1
 	mov	r13,a
@@ -1575,12 +1567,12 @@ replace restart {
 	mov	a,%3
 } by {
 	mov	wr12,@spx-%2
+	mov	acc,r12
 	mov	a,%3
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
-// R8/R9 form the approved WR8 tuple as well.  Preserve a following A write
-// while folding the high-byte-first stack load; DR8 remains closed because
-// R10/R11 alias B/ACC.
+// R8/R9 form the approved WR8 tuple as well.  Restore A before the following
+// MOV for the same reason; DR8 remains closed because R10/R11 alias B/ACC.
 replace restart {
 	mov	a,@spx-%1
 	mov	r9,a
@@ -1589,35 +1581,9 @@ replace restart {
 	mov	a,%3
 } by {
 	mov	wr8,@spx-%2
+	mov	acc,r8
 	mov	a,%3
-} if inSequence('1' %1 %2)
-
-replace {
-	mov	a,@spx-0x%1
-	mov	r5,a
-	mov	a,@spx-0x%2
-	mov	r4,a
-} by {
-	mov	wr4,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
-
-replace {
-	mov	a,@spx-0x%1
-	mov	r3,a
-	mov	a,@spx-0x%2
-	mov	r2,a
-} by {
-	mov	wr2,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
-
-replace {
-	mov	a,@spx-0x%1
-	mov	r1,a
-	mov	a,@spx-0x%2
-	mov	r0,a
-} by {
-	mov	wr0,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
+} if inSequence('1' %1 %2), notVolatile
 
 // Merge byte-pair hardware-stack stores into native 16-bit WR stores.
 // The high-bank tuple leaves A equal to R14.  Keep the following move to R13
@@ -1632,8 +1598,13 @@ replace {
 } by {
 	mov	@spx-0x%2,wr14
 	mov	a,r13
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
+// A native store does not update A, but the byte sequence leaves the high
+// byte there.  Keep that value: the next instruction may read A (including
+// inline assembly compiled with --peep-asm).  Use direct ACC destinations
+// in all six low-bank restorations too: a later restart can expose them to
+// inherited rule 177.c, which does not recognize R11/direct aliases of A.
 replace {
 	mov	a,r7
 	mov	@spx-0x%1,a
@@ -1641,7 +1612,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr6
-} if inSequence('1' %1 %2)
+	mov	acc,r6
+} if inSequence('1' %1 %2), notVolatile
 
 // A non-volatile two-byte local at the base of the hardware stack is emitted
 // without an explicit first offset before the compiler materializes its
@@ -1670,7 +1642,7 @@ replace restart {
 
 // The low-bank WR4 tuple can use the same zero-offset stack-store form when
 // the destination is non-volatile.  Volatile stack destinations remain
-// byte-wise so each observable write is preserved.
+// byte-wise so each observable write is preserved.  Retain the final A value.
 replace {
 	mov	a,r5
 	mov	@spx,a
@@ -1678,11 +1650,12 @@ replace {
 	mov	@spx-0x0001,a
 } by {
 	mov	@spx-0x0001,wr4
+	mov	acc,r4
 } if notVolatile
 
 // The lower WR2 tuple has the same zero-offset stack-store form.  Keep the
 // non-volatile guard so observable byte-wise writes are preserved for volatile
-// destinations.
+// destinations, and retain the final A value.
 replace {
 	mov	a,r3
 	mov	@spx,a
@@ -1690,12 +1663,12 @@ replace {
 	mov	@spx-0x0001,a
 } by {
 	mov	@spx-0x0001,wr2
+	mov	acc,r2
 } if notVolatile
 
 // After the wider WR14 store has been selected, the remaining high-bank
-// WR12 pair can be folded when the following move overwrites A.  Keep the
-// overwrite in the match so the byte form's final accumulator value is not
-// observable across the native store.
+// WR12 pair can be folded.  Restore the byte form's final A before the
+// following MOV, whose source may itself read A through an alias.
 replace restart {
 	mov	a,r13
 	mov	@spx-0x%1,a
@@ -1704,13 +1677,13 @@ replace restart {
 	mov	a,%3
 } by {
 	mov	@spx-0x%2,wr12
+	mov	acc,r12
 	mov	a,%3
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
-// The frozen WR8 pair has the same stack-store shape.  Keep the following
-// accumulator overwrite in the match so the native store does not change the
-// byte form's final A value.  Capture the full 0x-prefixed offsets so
-// inSequence() continues to parse hexadecimal digits A-F correctly.
+// The frozen WR8 pair has the same stack-store shape and A restoration.
+// Capture the full 0x-prefixed offsets so inSequence() continues to parse
+// hexadecimal digits A-F correctly.
 replace restart {
 	mov	a,r9
 	mov	@spx-%1,a
@@ -1719,8 +1692,9 @@ replace restart {
 	mov	a,%3
 } by {
 	mov	@spx-%2,wr8
+	mov	acc,r8
 	mov	a,%3
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
 // The WR8 pair can also be followed by a zeroing accumulator write before
 // the zero is stored to another stack slot.  Keep both writes in the match:
@@ -1737,7 +1711,7 @@ replace restart {
 	mov	@spx-%2,wr8
 	clr	a
 	mov	@spx-%3,a
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
 // A clear also overwrites the byte form's final accumulator value.  Keep it
 // in the match so the native store preserves the visible state at the same
@@ -1751,7 +1725,7 @@ replace restart {
 } by {
 	mov	@spx-0x%2,wr12
 	clr	a
-} if inSequence('1' %1 %2)
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r5
@@ -1760,7 +1734,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr4
-} if inSequence('1' %1 %2)
+	mov	acc,r4
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r3
@@ -1769,7 +1744,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr2
-} if inSequence('1' %1 %2)
+	mov	acc,r2
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r1
@@ -1778,7 +1754,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr0
-} if inSequence('1' %1 %2)
+	mov	acc,r0
+} if inSequence('1' %1 %2), notVolatile
 
 // MCS-251 R8-R15 live in a dedicated CPU register file, NOT in IRAM, so they
 // have no "arN" direct-address form (only R0-R7 map to IRAM ar0-ar7).  The

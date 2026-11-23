@@ -1853,6 +1853,23 @@ resultRemat (iCode * ic)
   return 0;
 }
 
+/* Emit a linker-visible CDB row describing the number of live SPX bytes
+   above the current function's ECALL return frame.  The DAP adapter only
+   trusts these rows at their exact address; arbitrary mid-instruction stops
+   remain non-unwindable. */
+static unsigned long mcs251_frame_row_sequence;
+
+static void
+mcs251_emitFrameRow (unsigned int offset)
+{
+  char debugSym[INITIAL_INLINEASM];
+
+  SNPRINTF (debugSym, sizeof (debugSym), "U$%s$%04x$%08lx",
+            moduleName ? moduleName : "module", offset,
+            mcs251_frame_row_sequence++);
+  mcs251_emitDebuggerSymbol (debugSym);
+}
+
 /*-----------------------------------------------------------------*/
 /* genFunction - generated code for function entry                 */
 /*-----------------------------------------------------------------*/
@@ -11951,6 +11968,30 @@ mcs251_genCode (iCode * lic)
         {
           if (options.debug)
             {
+              if (!ic->inlined)
+                {
+                  if (ic->op == FUNCTION)
+                    {
+                      /* The function-entry source row precedes the
+                         prologue, so the ECALL return frame is still at
+                         the top of SPX. Interrupt entry uses a distinct
+                         four-byte frame and is not unwindable here. */
+                      if (currFunc && !IFFUNC_ISISR (currFunc->type))
+                        mcs251_emitFrameRow (0);
+                    }
+                  else if (currFunc && !IFFUNC_ISISR (currFunc->type) &&
+                           !options.useXstack &&
+                           !IFFUNC_ISNAKED (currFunc->type))
+                    {
+                      unsigned long offset =
+                        (unsigned long)currFunc->stack + currFunc->xstack +
+                        _G.stack.pushedregs + _G.stack.xpushedregs +
+                        _G.stack.pushed + _G.stack.xpushed;
+
+                      if (offset <= 0xfffd)
+                        mcs251_emitFrameRow ((unsigned int)offset);
+                    }
+                }
               debugFile->writeCLine (ic);
             }
           if (!options.noCcodeInAsm)

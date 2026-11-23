@@ -11,8 +11,8 @@ PEEPRULES = peeph.rul
 peeph.rul: $(top_srcdir)/src/mcs51/peeph.def $(srcdir)/peeph-mcs251.def
 	$(AWK) -f $(top_srcdir)/src/SDCCpeeph.awk $^ > $@
 
-.PHONY: check
-check: all
+.PHONY: check check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
+check: all check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
 	$(PYTHON) $(srcdir)/tests/check-backend-isolation.py \
 		--mcs251-source $(srcdir)/main.c \
 		--mcs251-peep-source $(srcdir)/peep.c \
@@ -25,6 +25,7 @@ check: all
 		--mcs51-rtrack-source $(top_srcdir)/src/mcs51/rtrack.c \
 		--mcs51-gen-source $(top_srcdir)/src/mcs51/gen.c \
 		--mcs51-ralloc-source $(top_srcdir)/src/mcs51/ralloc.c
+
 	$(PYTHON) $(srcdir)/tests/check-language-modes.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/language-mode.c
@@ -201,6 +202,54 @@ check: all
 	$(PYTHON) $(srcdir)/tests/check-elf-output.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/elf-output-probe.c
+
+check-cycle-model: all
+	$(PYTHON) $(srcdir)/tests/check-cycle-model.py \
+		--cycle-contract $(top_srcdir)/../isa/stc32g_cycles.yaml \
+		--isa-contract $(top_srcdir)/../isa/mcs251.yaml \
+		--timing-table $(top_srcdir)/sim/ucsim/src/sims/s51.src/uc251timing.cc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51
+
+check-debug-symbols: all
+	$(PYTHON) $(srcdir)/tests/check-debug-symbols.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--source $(srcdir)/tests/debug-smoke.c \
+		--device-include $(top_srcdir)/device/include \
+		--library-dir $(MCS251_LIBRARY_DIR)
+
+check-ucsim-debug: all
+	$(PYTHON) $(srcdir)/tests/check-ucsim-debug.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/debug-smoke.c \
+		--device-include $(top_srcdir)/device/include \
+		--library-dir $(MCS251_LIBRARY_DIR)
+
+check-ucsim-gdb: all
+	$(PYTHON) $(srcdir)/tests/check-ucsim-gdb.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/debug-smoke.c \
+		--device-include $(top_srcdir)/device/include \
+		--library-dir $(MCS251_LIBRARY_DIR)
+
+check-stack-store-acc: all
+	$(PYTHON) $(srcdir)/tests/check-stack-store-acc.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/lt2-stack-store-acc.c
+
+check-stack-volatile: all
+	$(PYTHON) $(srcdir)/tests/check-stack-volatile.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/lt2-stack-volatile.c
+
+check-stack-context-acc: all
+	$(PYTHON) $(srcdir)/tests/check-stack-context-acc.py \
+		--sdcc $(top_builddir)/bin/sdcc \
+		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51 \
+		--source $(srcdir)/tests/lt2-stack-context-acc.c
 
 QEMU_MCS251 ?= $(HOME)/oss/qemu/builds/build-mcs251/qemu-system-mcs251
 QEMU_MCS51 ?= $(HOME)/oss/qemu/builds/build-mcs51/qemu-system-mcs51
