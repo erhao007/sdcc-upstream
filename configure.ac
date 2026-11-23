@@ -702,14 +702,18 @@ AC_DEFUN([AC_DO_PORT_ENABLER], [
 # Revision number
 # ===============
 
-dnl Check for Git short SHA to tag version
-dnl The release package should also keep it on the config.h
+dnl Use the source tree's Git identity, including worktrees with a .git file.
+dnl The release package should also keep the short SHA on the config.h.
 GIT_REVISION=""
 SVN_REVISION="unknown"
-if test -d "${srcdir}/.git"; then
-  GIT_REVISION=$( git log --pretty=format:'%h' -n 1u )
+if git -C "${srcdir}" rev-parse --git-dir >/dev/null 2>&1; then
+  GIT_REVISION=$( git -C "${srcdir}" log --pretty=format:'%h' -n 1 )
   echo "Found Git repo... $GIT_REVISION"
-  SVN_REVISION=$( git log -1 | tail -n1 | cut -f2 -d @ | cut -f1 -d" " )
+  SVN_REVISION=$( git -C "${srcdir}" log -1 | tail -n1 | cut -f2 -d @ | cut -f1 -d" " )
+  dnl Git-only commits have no SVN revision; retain a valid numeric macro.
+  if test -z "$SVN_REVISION"; then
+    SVN_REVISION=0
+  fi
 fi
 AC_SUBST(GIT_REVISION)
 AC_SUBST(SVN_REVISION)

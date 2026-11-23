@@ -282,7 +282,11 @@ cl_app::run_go(void)
       if (commander->input_avail())
 	done= commander->proc_input();
     }
-  sim->step();
+  /* Input processing may stop a running target (for example an RSP Ctrl-C
+     or a disconnected controlling console).  Do not execute the instruction
+     that was scheduled before the input event after SIM_GO was cleared. */
+  if (sim->state & SIM_GO)
+    sim->step();
   if (jaj)
     {
       class cl_console_base *c= commander->frozen_or_actual();

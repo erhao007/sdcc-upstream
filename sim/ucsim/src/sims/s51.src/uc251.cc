@@ -41,12 +41,242 @@
 cl_uc251::cl_uc251(struct cpu_entry *Itype, class cl_sim *asim):
   cl_uc89c51r(Itype, asim)
 {
+  const char *cycle_profile= getenv("UC251_CYCLE_PROFILE");
   spx= 0;
   memset(rfile, 0, sizeof(rfile));
   memset(rom_loaded, 0, sizeof(rom_loaded));
   rom_hi_chip= NULL;
+  cycle_profile_state= 0;
+  stc32_sysclk= NULL;
+  if (cycle_profile)
+    {
+      if (strcmp(cycle_profile, "stc32g12k128-source-wait0-v1") == 0)
+        {
+          cycle_profile_state= 1;
+          stc32_sysclk= new cl_ticker(+1, TICK_ANY, "stc32_sysclk", false);
+          stc32_sysclk->set(0, 0);
+          // Keep it out of cl_uc::tick(); the LT-2 value is accumulated
+          // explicitly from the canonical instruction model.
+          stc32_sysclk->run= false;
+          add_counter(stc32_sysclk, stc32_sysclk->get_name());
+        }
+      else
+        cycle_profile_state= -1;
+    }
   /* MCS-251 has a 24-bit program counter (16 MiB linear code space).  */
   PCmask= 0xffffff;
+}
+
+cl_uc251::~cl_uc251(void)
+{
+  if (stc32_sysclk)
+    {
+      del_counter("stc32_sysclk");
+      stc32_sysclk= NULL;
+    }
+}
+
+
+static const char *const uc251_gdb_register_names[]= {
+  "r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7",
+  "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15",
+  "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23",
+  "r24", "r25", "r26", "r27", "r28", "r29", "r30", "r31",
+  "r56", "r57", "r58", "r59", "r60", "r61", "r62", "r63",
+  "psw", "psw1", "pc"
+};
+
+/* PSW1 shared-bit mask (CY|AC|RS1:RS0|OV — identical bit positions in
+   PSW and PSW1) and the PSW1-only local mask (N|Z). */
+#define PSW1_SHARED 0xdc
+#define PSW1_LOCAL  0x22
+
+const char *
+cl_uc251::gdb_register_name(int nr) const
+{
+  return (nr >= 0 && nr < 43) ? uc251_gdb_register_names[nr] : NULL;
+}
+
+const char *
+cl_uc251::gdb_register_type(int nr) const
+{
+  return (nr >= 0 && nr < 42) ? "uint8" : (nr == 42 ? "code_ptr" : NULL);
+}
+
+int
+cl_uc251::gdb_register_bitsize(int nr) const
+{
+  return (nr >= 0 && nr < 42) ? 8 : (nr == 42 ? 24 : 0);
+}
+
+bool
+cl_uc251::gdb_read_register(int nr, t_mem *value)
+{
+  if (!value)
+    return false;
+  if (nr >= 0 && nr < 32)
+    *value= get_r8(nr);
+  else if (nr >= 32 && nr < 40)
+    {
+      int position= nr + 24;
+      if (position == 56 || position == 60 || position == 61)
+        *value= 0;
+      else if (position == 57)
+        *value= sfr->read(0x84);
+      else if (position == 58)
+        *value= sfr->read(DPH);
+      else if (position == 59)
+        *value= sfr->read(DPL);
+      else if (position == 62)
+        *value= (spx >> 8) & 0xff;
+      else
+        *value= spx & 0xff;
+    }
+  else if (nr == 40)
+    *value= sfr->read(PSW);
+  else if (nr == 41)
+    *value= sfr->read(PSW1);
+  else if (nr == 42)
+    *value= PC;
+  else
+    return false;
+  return true;
+}
+
+enum gdb_frame_pc_status
+cl_uc251::gdb_read_frame_pc(t_addr stack_offset, t_mem *value)
+{
+  /* This RSP extension is deliberately narrower than a memory-read packet:
+     the caller supplies a compiler-emitted byte offset from SPX, and the
+     simulator returns only the 24-bit ECALL return PC.  Read EDATA RAM
+     directly so a stack address numerically overlapping CODE never aliases
+     the ROM mirror.  Report the SPX boundary separately and reject wrapped
+     or unmapped frames. */
+  if (!value || stack_offset > 0xffff)
+    return GDB_FRAME_PC_ERROR;
+  if (spx < stack_offset + 2)
+    return GDB_FRAME_PC_END;
+
+  t_addr top= spx - stack_offset;
+  t_mem high= read_edata_ram(top);
+  t_mem middle= read_edata_ram(top - 1);
+  t_mem low= read_edata_ram(top - 2);
+  t_mem pc= (high << 16) | (middle << 8) | low;
+  if (pc > PCmask || !rom || !rom->valid_address(pc))
+    return GDB_FRAME_PC_ERROR;
+  *value= pc;
+  return GDB_FRAME_PC_VALUE;
+}
+
+bool
+cl_uc251::gdb_read_stack_byte(t_addr stack_offset, t_mem *value)
+{
+  if (!value || stack_offset > 0xffff || spx < stack_offset)
+    return false;
+  *value= read_edata_ram(spx - stack_offset) & 0xff;
+  return true;
+}
+
+bool
+cl_uc251::gdb_validate_register(int nr, t_mem value) const
+{
+  if (nr < 0 || nr >= 43)
+    return false;
+  if (nr == 42)
+    return value <= 0xffffff;
+  if (value > 0xff)
+    return false;
+  if (nr == 41 && (value & 0x01))
+    return false;
+  /* R56 is the zero extension above 24-bit DPX; R60/R61 are the zero
+     extension above 16-bit SPX.  Keep writes fail-closed instead of
+     silently truncating architectural pointer state. */
+  return (nr != 32 && nr != 36 && nr != 37) || value == 0;
+}
+
+bool
+cl_uc251::gdb_write_register(int nr, t_mem value)
+{
+  if (!gdb_validate_register(nr, value))
+    return false;
+  if (nr < 32)
+    set_r8(nr, value);
+  else if (nr >= 32 && nr < 40)
+    {
+      int position= nr + 24;
+      if (position == 57)
+        sfr->write(0x84, value);
+      else if (position == 58)
+        sfr->write(DPH, value);
+      else if (position == 59)
+        sfr->write(DPL, value);
+      else if (position == 62)
+        spx= ((value & 0xff) << 8) | (spx & 0xff);
+      else if (position == 63)
+        spx= (spx & 0xff00) | (value & 0xff);
+    }
+  else if (nr == 40)
+    sfr->write(PSW, value);
+  else if (nr == 41)
+    sfr->write(PSW1, value);
+  else
+    set_PC(value);
+  return true;
+}
+
+bool
+cl_uc251::gdb_validate_registers(const t_mem *values, int count) const
+{
+  if (!values || count != 43)
+    return false;
+  /* PSW and PSW1 expose the same CY/AC/RS/OV hardware bits.  A full
+     register packet must describe one state, not two conflicting aliases. */
+  if ((values[40] & PSW1_SHARED) != (values[41] & PSW1_SHARED))
+    return false;
+
+  unsigned int parity= 0;
+  t_mem acc_value= values[11] & 0xff;
+  for (int bit= 0; bit < 8; bit++)
+    parity^= (acc_value >> bit) & 1;
+  return (values[40] & bmP) == parity;
+}
+
+bool
+cl_uc251::gdb_write_registers(const t_mem *values, int count)
+{
+  if (!gdb_validate_registers(values, count))
+    return false;
+
+  /* Select the packet's final register bank before writing R0-R7.  PSW1
+     carries the same bank bits and has already been checked for agreement. */
+  if (!gdb_write_register(40, values[40]) ||
+      !gdb_write_register(41, values[41]))
+    return false;
+  for (int nr= 0; nr < count; nr++)
+    if (nr != 40 && nr != 41 && !gdb_write_register(nr, values[nr]))
+      return false;
+  return true;
+}
+
+int
+cl_uc251::init(void)
+{
+  int result= cl_uc89c51r::init();
+  /* cl_uc::init() installs the legacy 16-bit default.  Restore the
+     architectural MCS-251 width after the common 8051 initialization so
+     remote debug register descriptions and PC writes remain 24-bit. */
+  PCmask= 0xffffff;
+  return result;
+}
+
+void
+cl_uc251::reset(void)
+{
+  cl_uc89c51r::reset();
+  /* The common reset path also restores the legacy 16-bit mask. */
+  PCmask= 0xffffff;
+  if (stc32_sysclk)
+    stc32_sysclk->set(0, 0);
 }
 
 
@@ -60,7 +290,6 @@ cl_uc251::inst_unknown(t_mem code)
   return(resINV_INST);
 }
 
-
 /* MCS-251 has 256 bytes of IRAM (edata region 00:0000-00:00FF), not the  */
 /* mcs51 default of 128.  Override make_address_spaces to widen the IRAM  */
 /* address space to 0x100 so the SPX stack can use the full low 256 bytes */
@@ -68,7 +297,7 @@ cl_uc251::inst_unknown(t_mem code)
 void
 cl_uc251::make_address_spaces(void)
 {
-  rom= new cl_address_space("rom", 0, 0x20000, 8);
+  rom= new cl_mcs251_rom_address_space("rom");
   rom->init();
   address_spaces->add(rom);
 
@@ -169,11 +398,6 @@ cl_uc251::make_memories(void)
 }
 
 
-/* PSW1 shared-bit mask (CY|AC|RS1:RS0|OV — identical bit positions in
-   PSW and PSW1) and the PSW1-only local mask (N|Z). */
-#define PSW1_SHARED 0xdc
-#define PSW1_LOCAL  0x22
-
 cl_psw1_op::cl_psw1_op(class cl_memory_cell *acell,
                         class cl_address_space *the_sfr):
   cl_memory_operator(acell)
@@ -192,6 +416,176 @@ cl_psw1_op::write(t_mem val)
 {
   sfr->write(PSW, (sfr->get(PSW) & ~PSW1_SHARED) | (val & PSW1_SHARED));
   return(val & PSW1_LOCAL);
+}
+
+
+/* The address-space implementation stores one cell per address, so a
+   literal 16 MiB ROM view would waste hundreds of MiB.  Both accepted CODE
+   windows below address the same 128 KiB backing store and decoder cells. */
+cl_mcs251_rom_address_space::cl_mcs251_rom_address_space(const char *id):
+  cl_address_space(id, 0, 0x20000, 8)
+{
+}
+
+bool
+cl_mcs251_rom_address_space::physical_address(t_addr addr)
+{
+  return addr >= 0xfe0000 && addr <= 0xffffff;
+}
+
+t_addr
+cl_mcs251_rom_address_space::backing_address(t_addr addr)
+{
+  return physical_address(addr) ? addr - 0xfe0000 : addr;
+}
+
+bool
+cl_mcs251_rom_address_space::valid_address(t_addr addr)
+{
+  return cl_address_space::valid_address(addr) || physical_address(addr);
+}
+
+t_addr
+cl_mcs251_rom_address_space::inc_address(t_addr addr, int val)
+{
+  if (physical_address(addr))
+    {
+      long long offset= (long long)(addr - 0xfe0000) + val;
+      offset%= 0x20000;
+      if (offset < 0)
+        offset+= 0x20000;
+      return 0xfe0000 + (t_addr)offset;
+    }
+  if (cl_address_space::valid_address(addr))
+    return cl_address_space::inc_address(addr, val);
+  /* Preserve invalid gap addresses so callers cannot accidentally turn a
+     failed high-CODE traversal into an access through the low alias. */
+  return (t_addr)((long long)addr + val) & 0xffffff;
+}
+
+t_addr
+cl_mcs251_rom_address_space::inc_address(t_addr addr)
+{
+  return inc_address(addr, 1);
+}
+
+t_addr
+cl_mcs251_rom_address_space::validate_address(t_addr addr)
+{
+  /* Branch arithmetic is architectural 24-bit arithmetic.  Keeping gap
+     addresses in the gap makes the following fetch fail visibly instead of
+     folding it into the low compatibility alias. */
+  return addr & 0xffffff;
+}
+
+t_mem
+cl_mcs251_rom_address_space::read(t_addr addr)
+{
+  return cl_address_space::read(backing_address(addr));
+}
+
+t_mem
+cl_mcs251_rom_address_space::read(t_addr addr, enum hw_cath skip)
+{
+  return cl_address_space::read(backing_address(addr), skip);
+}
+
+t_mem
+cl_mcs251_rom_address_space::get(t_addr addr)
+{
+  return cl_address_space::get(backing_address(addr));
+}
+
+t_mem
+cl_mcs251_rom_address_space::write(t_addr addr, t_mem val)
+{
+  return cl_address_space::write(backing_address(addr), val);
+}
+
+void
+cl_mcs251_rom_address_space::set(t_addr addr, t_mem val)
+{
+  cl_address_space::set(backing_address(addr), val);
+}
+
+void
+cl_mcs251_rom_address_space::download(t_addr addr, t_mem val)
+{
+  cl_address_space::download(backing_address(addr), val);
+}
+
+class cl_memory_cell *
+cl_mcs251_rom_address_space::get_cell(t_addr addr)
+{
+  return cl_address_space::get_cell(backing_address(addr));
+}
+
+int
+cl_mcs251_rom_address_space::get_cell_flag(t_addr addr)
+{
+  return cl_address_space::get_cell_flag(backing_address(addr));
+}
+
+bool
+cl_mcs251_rom_address_space::get_cell_flag(t_addr addr, enum cell_flag flag)
+{
+  return cl_address_space::get_cell_flag(backing_address(addr), flag);
+}
+
+void
+cl_mcs251_rom_address_space::set_cell_flag(t_addr addr, bool set_to,
+                                            enum cell_flag flag)
+{
+  cl_address_space::set_cell_flag(backing_address(addr), set_to, flag);
+}
+
+void
+cl_mcs251_rom_address_space::set_cell_flag(t_addr start_addr,
+                                            t_addr end_addr,
+                                            bool set_to,
+                                            enum cell_flag flag)
+{
+  if (start_addr <= 0x01ffff)
+    cl_address_space::set_cell_flag(start_addr,
+                                    end_addr < 0x01ffff ? end_addr : 0x01ffff,
+                                    set_to, flag);
+  if (end_addr >= 0xfe0000)
+    {
+      t_addr first= start_addr > 0xfe0000 ? start_addr : 0xfe0000;
+      t_addr last= end_addr < 0xffffff ? end_addr : 0xffffff;
+      if (first <= last)
+        cl_address_space::set_cell_flag(backing_address(first),
+                                        backing_address(last), set_to, flag);
+    }
+}
+
+void
+cl_mcs251_rom_address_space::set_brk(t_addr addr, class cl_brk *brk)
+{
+  cl_address_space::set_brk(backing_address(addr), brk);
+}
+
+void
+cl_mcs251_rom_address_space::del_brk(t_addr addr, class cl_brk *brk)
+{
+  t_addr mapped= backing_address(addr);
+  cl_address_space::del_brk(mapped, brk);
+
+  /* Low and physical addresses share a cell but remain distinct breakpoint
+     keys.  Removing one key must not clear the cell flag while its alias is
+     still active.  The current breakpoint remains in fbrk until inactivate()
+     returns, so explicitly ignore that object. */
+  if (uc && uc->fbrk)
+    for (int i= 0; i < uc->fbrk->count; i++)
+      {
+        class cl_brk *other= (class cl_brk *)uc->fbrk->at(i);
+        if (other && other != brk && valid_address(other->addr) &&
+            backing_address(other->addr) == mapped)
+          {
+            cl_address_space::set_cell_flag(mapped, true, CELL_FETCH_BRK);
+            break;
+          }
+      }
 }
 
 void
@@ -360,9 +754,30 @@ cl_uc251::write_ri(int ri, t_mem v)
 bool
 cl_uc251::set_rom(class cl_inspec *is, t_addr addr, t_mem val, bool check)
 {
+  t_addr effective= addr + is->get_offset();
+  if (is->get_mem() == rom &&
+      cl_mcs251_rom_address_space::physical_address(effective) &&
+      !((is->get_min() > 0 && addr < is->get_min()) ||
+        (is->get_max() < 0xffffffff && addr > is->get_max())))
+    {
+      t_addr mapped= cl_mcs251_rom_address_space::backing_address(effective);
+      bool equal= true;
+      if (check)
+        {
+          t_mem actual= rom->read(mapped);
+          equal= val == actual;
+        }
+      else
+        rom->download(mapped, val);
+      /* Do not mark the low-address von-Neumann mirror as occupied.  A byte
+         loaded through physical CODE at 0xFE.... must not turn an unrelated
+         EDATA address at the same backing offset into ROM. */
+      return equal;
+    }
+
   bool r= cl_uc89c51r::set_rom(is, addr, val, check);
-  if ((unsigned)t_addr(addr) < sizeof(rom_loaded) * 8)
-    rom_loaded[addr >> 3] |= (1 << (addr & 7));
+  if ((unsigned)t_addr(effective) < sizeof(rom_loaded) * 8)
+    rom_loaded[effective >> 3] |= (1 << (effective & 7));
   return r;
 }
 
@@ -404,6 +819,11 @@ cl_uc251::read_edata(t_addr addr)
        that rule explicitly.  Do not infer the space from HEX occupancy:
        large-model CSEG and XSEG legitimately overlap numerically. */
     return(xdata->read(addr));
+  /* STC32 physical FE/FF Flash is also readable through the linear data
+     mapping (manual 21.3.1). This is independent of the low logical ROM
+     aliases above: do not infer the data space from loaded HEX occupancy. */
+  if (cl_mcs251_rom_address_space::physical_address(addr))
+    return(rom->read(addr));
   /* Extended SFR (I2C/PWM/DMA/CAN) is gated by P_SW2.EAXFR (SFR 0xBA
      bit 7): firmware must set P_SW2 |= 0x80 before accessing it.  When
      the gate is clear the access does not reach the peripherals and
@@ -1620,14 +2040,27 @@ cl_uc251::exec_inst(void)
         }
     }
 
+  /* The generic cl_uc execution loop checks fetch breakpoints through
+     fetch(t_mem *), but the MCS-251 decoder has its own dispatch tree and
+     historically called fetch() directly.  Check here before charging the
+     instruction's cycles so a debugger stop leaves PC and the cycle counter
+     at the exact instruction boundary.  Use the generic first-fetch rule so
+     run/step can resume past a persistent breakpoint at the stopped PC. */
+  if (do_brk())
+    return(resBREAKPOINT);
+
+  int cycle_result= cycle_before_instruction(PC);
+  if (cycle_result != resGO)
+    return(cycle_result);
+
   t_mem code= fetch();
 
-  /* Advance the HW tick counter by one per instruction so the inherited
-     peripherals (cl_timer0 etc.) actually count and can raise interrupts.
-     MCS-251 instructions take 1-3+ real cycles, but a flat 1-tick model is
-     sufficient for interrupt-logic testing (the timer overflows, do_interrupt
-     fires); precise cycle counts are not modelled yet.  Without this,
-     inst_ticks stays 0 and tick_hw(0) never advances the timers. */
+  /* Advance the legacy HW tick counter by one per instruction so the
+     inherited peripherals (cl_timer0 etc.) actually count and can raise
+     interrupts.  The legacy timer/IRQ domain intentionally remains flat;
+     when the optional approved cycle profile is enabled, its independent
+     system-clock counter has already been charged above.  Without this
+     legacy tick, inst_ticks stays 0 and tick_hw(0) never advances timers. */
   tick(1);
 
   /* Diagnostic: per-instruction trace to stderr.  Enabled by UC251_TRACE.
@@ -3028,6 +3461,13 @@ cl_uc251::disass_0b(t_addr addr, int dec, chars *out)
       if (kind == 0)      rname(reg, out);
       else if (kind == 1) wrname(reg, out);
       else                drname(reg, out);   /* reg 15 -> DR60 (== SPX alias) */
+      /* The low nibble carries the explicit #1/#2/#4 operand.  Only the
+         legacy R0-R7, implicit +1/-1 spelling is the canonical Rn form. */
+      if (!(kind == 0 && reg < 8 && lo == 0))
+        {
+          int shift= kind == 0 ? lo : kind == 1 ? lo - 4 : lo - 0x0c;
+          out->appendf(",#%u", 1u << shift);
+        }
     }
   return 2;
 }
