@@ -438,6 +438,9 @@ scan4op (lineNode **pl, const char *pReg, const char *untilOp,
           case 'e':
             if (strncmp ("ecall", (*pl)->line, 5) == 0)
               {
+                /* The private CODE read has explicit register effects above. */
+                if (!strcmp ((*pl)->line, "ecall\t" MCS251_CODE_READ_HELPER))
+                  break;
                 ret = termScanAtFunc (*pl, rIdx);
                 if (ret != S4O_CONTINUE)
                   return ret;
