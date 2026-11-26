@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""APP-03/E4 physical Flash read regression; simulator evidence is E2 only."""
+"""Check FE/FF reads and XINIT in uCsim. Run check-high-code-link.py for the physical opcode gate."""
 import argparse
 import hashlib
 import json
@@ -23,7 +23,7 @@ def main():
     p.add_argument('--toolchain',type=Path,required=True);p.add_argument('--output',type=Path,required=True)
     args=p.parse_args();prefix=args.toolchain.resolve();out=args.output.resolve();out.mkdir(parents=True,exist_ok=False)
     compiler=prefix/'bin/sdcc';sim=prefix/'bin/ucsim_51'
-    report={'result':'RUNNING','evidence':'E2 CPU plus hardware-derived instruction gate; not IAP/CAN/board acceptance',
+    report={'result':'RUNNING','evidence':'E2 CPU only; not IAP/CAN/board acceptance',
             'inputs':{str(HERE/n):sha(HERE/n) for n in ('high-code-read.c','high-code-read-upper.c','check-high-code-read.py')},
             'tools':{str(s):sha(s) for s in (compiler,sim)},'cases':[],'commands':[]}
     try:
@@ -38,11 +38,6 @@ def main():
                 image=folder/'firmware.ihx';command=[*common,'-Wl-bHI_READ=0xFF3000',*objects,'-o',image]
                 report['commands'].append(list(map(str,command)));run(command,folder,folder/'link.log')
                 mapping=image.with_suffix('.map').read_text();symbol=re.search(r'^C:\s+([0-9A-F]{8})\s+_high_code_done\b',mapping,re.M);assert symbol
-                asm=objects[1].with_suffix('.asm').read_text();body=asm.split('_upper_read:',1)[1].split('\n\teret',1)[0]
-                if profile=='physical':
-                    assert not re.search(r'\bmovc\b',body),'legacy MOVC cannot implement the board physical far CODE read'
-                    assert re.search(r'\bmov\s+a,@dpx',body),'missing linear physical Flash read'
-                else:assert re.search(r'\bmovc\b',body),'logical separate-code model changed'
                 script=('set error unknown_code on\nset opt selfjump_stop 0\nfill xram 0x100 0xfff 0xa5\n'
                         'break xram w 0xff0\nbreak 0x'+symbol[1]+'\nrun '+location+'\n'
                         'dump xram 0xf800 0xf807\ndump xram 0xd00 0xfff\nquit\n')

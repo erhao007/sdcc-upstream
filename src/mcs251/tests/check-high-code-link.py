@@ -16,8 +16,10 @@ MODES = {
     "small-stack-auto": ("--stack-auto",),
     "large-stack-auto": ("--model-large", "--stack-auto"),
 }
-START = "0xFE0000"
-UPPER = 0xFF3000
+PHYSICAL_START = 0xFE0000
+PHYSICAL_UPPER = 0xFF3000
+LOGICAL_START = 0x001000
+LOGICAL_UPPER = 0x003000
 # Canonical MCS-251 Source Mode encoding for MOVC A,@A+DPTR.
 LEGACY_CODE_READ = 0x93
 
@@ -49,14 +51,14 @@ def symbol_address(image, symbol):
 def check_physical_reads(simulator, image, folder):
     upper = symbol_address(image, "_upper_read")
     done = symbol_address(image, "_high_code_link_done")
-    if upper != UPPER or not 0xFE0000 <= done < 0xFF0000:
+    if upper != PHYSICAL_UPPER or not PHYSICAL_START <= done < 0xFF0000:
         raise ValueError(f"wrong test placement: upper=0x{upper:06x}, done=0x{done:06x}")
 
     # Capture just the two calls and their stores. The history reports opcode
     # bytes at actual PCs; uCsim's MOVC memory semantics cannot make this pass.
     script = (
         "set error unknown_code on\nset opt selfjump_stop 0\n"
-        f"break 0x{upper:06x}\nrun {START}\nclear 0x{upper:06x}\n"
+        f"break 0x{upper:06x}\nrun 0x{PHYSICAL_START:06x}\nclear 0x{upper:06x}\n"
         f"history clear\nrun 0x{upper:06x} 0x{done:06x}\n"
         "history info\nhistory list 10000\ndump xram 0xf800 0xf801\nquit\n"
     )
@@ -92,19 +94,46 @@ def check_physical_reads(simulator, image, folder):
     return "physical reads verified in uCsim; completed trace contains no legacy MOVC"
 
 
-def run_case(args, folder, model, flags, split):
+def check_logical_reads(simulator, image, folder):
+    upper = symbol_address(image, "_upper_read")
+    done = symbol_address(image, "_high_code_link_done")
+    if upper != LOGICAL_UPPER or not LOGICAL_START <= done < LOGICAL_UPPER:
+        raise ValueError(f"wrong logical placement: upper=0x{upper:06x}, done=0x{done:06x}")
+    script = (
+        "set error unknown_code on\nset opt selfjump_stop 0\n"
+        f"run 0x{LOGICAL_START:06x} 0x{done:06x}\n"
+        "dump xram 0xf800 0xf801\nquit\n"
+    )
+    (folder / "ucsim.cmd").write_text(script)
+    simulated = run(
+        [simulator, "-t251", "-c", "-", "-S", f"in={os.devnull},out=-", image.name],
+        folder, "ucsim.log", script,
+    )
+    require_success(simulated, "ucsim.log")
+    if not re.search(rf"^Stop at 0x{done:06x}: \(104\) Breakpoint", simulated.stdout, re.M):
+        raise ValueError("uCsim did not reach the logical CODE/XDATA verdict")
+    dump = re.search(r"^0xf800[ \t]{2,}([0-9a-f]{2}) +([0-9a-f]{2})\b", simulated.stdout, re.I | re.M)
+    if dump is None:
+        raise ValueError("logical CODE/XDATA verdict dump is missing")
+    value = bytes.fromhex(" ".join(dump.groups()))
+    if value != bytes((0x3C, 0xA5)):
+        raise ValueError(f"logical CODE/XDATA alias returned {value.hex()}, expected 3ca5")
+    return "typed CODE stays separate from XDATA at 0x011020"
+
+
+def run_case(args, folder, model, flags, physical, compile_high):
     folder.mkdir()
     common = [args.sdcc, "-mstc32", *flags, "--opt-code-size", "--data-loc", "0x38",
               "-I", args.device_include, "--nostdlib"]
-    physical = ["--code-loc", START]
-    compile_flags = [] if split else physical
+    compile_location = ["--code-loc", f"0x{PHYSICAL_START:06x}"] if compile_high else []
+    driver = "high-code-link.c" if physical else "high-code-link-logical.c"
     objects = []
     for source, segment in (
-        ("high-code-link.c", ()), ("high-code-read-upper.c", ("--codeseg", "HI_READ")),
+        (driver, ()), ("high-code-read-upper.c", ("--codeseg", "HI_READ")),
     ):
         obj = folder / (Path(source).stem + ".rel")
         result = run(
-            [*common, *compile_flags, *segment, "-c", HERE / source, "-o", obj],
+            [*common, *compile_location, *segment, "-c", HERE / source, "-o", obj],
             folder, obj.with_suffix(".log").name,
         )
         require_success(result, obj.with_suffix(".log").name)
@@ -112,31 +141,35 @@ def run_case(args, folder, model, flags, split):
     image = folder / "firmware.ihx"
     library_dir = args.library_root / f"mcs251-{model}"
     libraries = [library_dir / name for name in ("mcs251.lib", "libsdcc.lib")]
+    start, upper = (PHYSICAL_START, PHYSICAL_UPPER) if physical else (LOGICAL_START, LOGICAL_UPPER)
     link = run(
-        [*common, *physical, "-Wl-bHI_READ=0xFF3000", *objects, *libraries, "-o", image],
+        [*common, "--code-loc", f"0x{start:06x}", f"-Wl-bHI_READ=0x{upper:06x}",
+         *objects, *libraries, "-o", image],
         folder, "link.log",
     )
     require_success(link, "link.log")
-    return check_physical_reads(args.s51, image, folder)
+    check = check_physical_reads if physical else check_logical_reads
+    return check(args.s51, image, folder)
 
 
 def check(args, out):
     failed = False
+    cases = (
+        ("physical-both-phases", True, True),
+        ("physical-split-link", True, False),
+        ("logical-control", False, False),
+        ("logical-reverse-link", False, True),
+    )
     for name, flags in MODES.items():
-        control_ok = False
-        for split, stage in ((False, "both-phases"), (True, "split-link")):
+        for stage, physical, compile_high in cases:
             label = f"{name}-{stage}"
-            if split and not control_ok:
-                print(f"{label}: control failed; split result cannot be evaluated", file=sys.stderr)
-                continue
             try:
-                outcome = run_case(args, out / label, name, flags, split)
+                outcome = run_case(args, out / label, name, flags, physical, compile_high)
             except (OSError, ValueError, subprocess.TimeoutExpired) as error:
                 print(f"{label}: FAIL: {error}", file=sys.stderr)
                 failed = True
-                continue
-            control_ok = True
-            print(f"{label}: PASS: {outcome}", flush=True)
+            else:
+                print(f"{label}: PASS: {outcome}", flush=True)
     return int(failed)
 
 
