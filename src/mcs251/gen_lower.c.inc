@@ -291,13 +291,23 @@ mcs251ApplyPointerOffset (iCode * ic, const char *rname, bool farPtr)
 static void
 loadFarPointerByte (bool code)
 {
-  /* The STC32 FE/FF physical image has a linear MOV view of Flash.
-     Legacy MOVC does not honour a far DPXL there. Keep the separate
-     low-ROM simulator layout unchanged. */
   if (code && options.code_loc < 0xfe0000)
     {
+      symbol *physical = newiTempLabel (NULL);
+      symbol *done = newiTempLabel (NULL);
+
+      /* A relocatable object can later read physical Flash. Test DPXL
+         without changing carry; logical CODE still requires MOVC. */
+      emitcode ("mov", "a,dpxl");
+      emitcode ("cpl", "a");
+      emitcode ("anl", "a,#0xfe");
+      emitcode ("jz", "!tlabel", labelKey2num (physical->key));
       emitcode ("clr", "a");
       emitcode ("movc", "a,@a+dptr");
+      emitcode ("sjmp", "!tlabel", labelKey2num (done->key));
+      emitLabel (physical);
+      emitcode ("mov", "a,@dpx");
+      emitLabel (done);
     }
   else
     emitcode ("mov", "a,@dpx");
