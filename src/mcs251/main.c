@@ -1078,7 +1078,7 @@ PORT mcs251_port =
   "Intel MCS-251",             /* Target name */
   NULL,                         /* Processor name */
   {
-    glue,
+    mcs251_glue,
     TRUE,                       /* glue_up_main: Emit glue around main */
     MODEL_SMALL | MODEL_LARGE,
     MODEL_SMALL,
@@ -1182,7 +1182,7 @@ PORT mcs251_port =
   _mcs251_rtrackUpdate,
   _mcs251_keywords,
   _mcs251_genAssemblerStart,
-  mcs251_emitCodeReadHelper,
+  NULL,                         /* no genAssemblerEnd */
   _mcs251_genIVT,
   _mcs251_genXINIT,
   _mcs251_genInitStartup,

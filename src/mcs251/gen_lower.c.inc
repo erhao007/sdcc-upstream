@@ -315,7 +315,7 @@ loadFarPointerByte (bool code)
 {
   if (!code)
     emitcode ("mov", "a,@dpx");
-  else if (optimize.codeSize)
+  else if (optimize.codeSize && !inInitMode)
     {
       /* This leaf borrows one three-byte return frame and keeps DPX and CY. */
       needsCodeReadHelper = true;
@@ -326,23 +326,22 @@ loadFarPointerByte (bool code)
 }
 
 void
-mcs251_emitCodeReadHelper (FILE *of)
+mcs251_glue (void)
 {
-  struct dbuf_s body;
+  if (needsCodeReadHelper)
+    {
+      /* Keep the code section together before glue adds absolute data areas
+         to the same output buffer. */
+      dbuf_tprintf (&code->oBuf, "\t!areacode\n", options.code_seg);
+      dbuf_append_str (&code->oBuf, "\t.local\t" MCS251_CODE_READ_HELPER "\n" MCS251_CODE_READ_HELPER ":\n");
 
-  if (!needsCodeReadHelper)
-    return;
-
-  tfprintf (of, "\t!areacode\n", options.code_seg);
-  fputs ("\t.local\t" MCS251_CODE_READ_HELPER "\n" MCS251_CODE_READ_HELPER ":\n", of);
-
-  initGenLineElement ();
-  emitFarCodeRead ();
-  emitcode ("eret", "");
-  dbuf_init (&body, 128);
-  printLine (genLine.lineHead, &body);
-  dbuf_write_and_destroy (&body, of);
-  destroy_line_list ();
+      initGenLineElement ();
+      emitFarCodeRead ();
+      emitcode ("eret", "");
+      printLine (genLine.lineHead, &code->oBuf);
+      destroy_line_list ();
+    }
+  glue ();
 }
 
 static void

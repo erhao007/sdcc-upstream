@@ -90,7 +90,7 @@ asmop;
 #define MCS251_CODE_READ_HELPER ".mcs251_read_code"
 
 void mcs251_genCode (iCode *);
-void mcs251_emitCodeReadHelper (FILE *);
+void mcs251_glue (void);
 void mcs251_emitDebuggerSymbol (const char *);
 
 bool mcs251IsReturned (const char *what);
