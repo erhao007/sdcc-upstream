@@ -11,8 +11,8 @@ PEEPRULES = peeph.rul
 peeph.rul: $(top_srcdir)/src/mcs51/peeph.def $(srcdir)/peeph-mcs251.def
 	$(AWK) -f $(top_srcdir)/src/SDCCpeeph.awk $^ > $@
 
-.PHONY: check check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
-check: all check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
+.PHONY: check check-high-code-link check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
+check: all check-high-code-link check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-gdb check-stack-store-acc check-stack-volatile check-stack-context-acc
 	$(PYTHON) $(srcdir)/tests/check-backend-isolation.py \
 		--mcs251-source $(srcdir)/main.c \
 		--mcs251-peep-source $(srcdir)/peep.c \
@@ -202,6 +202,13 @@ check: all check-cycle-model check-debug-symbols check-ucsim-debug check-ucsim-g
 	$(PYTHON) $(srcdir)/tests/check-elf-output.py \
 		--sdcc $(top_builddir)/bin/sdcc \
 		--source $(srcdir)/tests/elf-output-probe.c
+
+check-high-code-link: all
+	$(PYTHON) $(srcdir)/tests/check-high-code-link.py \
+		--sdcc "$(top_builddir)/bin/sdcc" \
+		--s51 "$(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51" \
+		--device-include "$(top_srcdir)/device/include" \
+		--library-root "$(top_builddir)/device/lib/build"
 
 check-cycle-model: all
 	$(PYTHON) $(srcdir)/tests/check-cycle-model.py \
