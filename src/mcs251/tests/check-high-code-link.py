@@ -93,7 +93,7 @@ def check_physical_reads(simulator, image, folder):
         raise ValueError(f"executed legacy MOVC at {', '.join('0x' + address for address in legacy)}")
     if bytes.fromhex(dump[1]) != bytes((0x32, 0x6D, 0x32, 0x6D)):
         raise ValueError("FE/FF byte verdict differs")
-    return "physical reads verified in uCsim; completed trace contains no legacy MOVC"
+    return {int(address, 16): int(opcode, 16) for address, opcode in records}
 
 
 def check_logical_reads(simulator, image, folder):
@@ -153,17 +153,28 @@ def run_case(args, folder, model, flags, physical, compile_high):
     if not physical:
         return check_logical_reads(args.s51, image, folder)
 
-    outcome = check_physical_reads(args.s51, image, folder)
+    executed = check_physical_reads(args.s51, image, folder)
+    target = re.escape(LOCAL_CODE_READ)
     for obj, call_count in zip(objects, (2, 1)):
-        assembly = obj.with_suffix(".asm").read_text()
-        target = re.escape(LOCAL_CODE_READ)
-        if len(re.findall(rf"^{target}:$", assembly, re.M)) != 1:
-            raise ValueError(f"{obj.name}: expected one private CODE helper")
-        if len(re.findall(rf"^\s*ecall\s+{target}$", assembly, re.M)) != call_count:
-            raise ValueError(f"{obj.name}: expected {call_count} private CODE calls")
+        listing = [line for line in obj.with_suffix(".rst").read_text().splitlines()
+                   if len(line) > 40 and line[32:39].strip().isdigit()]
+        entries = [int(line[6:12], 16) for line in listing
+                   if line[40:].strip() == LOCAL_CODE_READ + ":"]
+        calls = [bytes.fromhex(line[13:32]) for line in listing
+                 if re.fullmatch(rf"ecall\s+{target}", line[40:].strip())]
+        if len(entries) != 1 or len(calls) != call_count:
+            raise ValueError(f"{obj.name}: expected one private CODE helper and {call_count} calls")
+        entry = entries[0]
+        if any(call != bytes((0x9A,)) + entry.to_bytes(3, "big") for call in calls):
+            raise ValueError(f"{obj.name}: listing helper entry does not match linked ECALL targets")
+        first = next((bytes.fromhex(line[13:32])[0] for line in listing
+                      if line[6:12].strip() and int(line[6:12], 16) == entry
+                      and line[13:32].strip()), None)
+        if first is None or executed.get(entry) != first:
+            raise ValueError(f"{obj.name}: relocated helper listing disagrees with executed image")
         if re.search(rf"^S\s+{target}\s", obj.read_text(), re.M):
             raise ValueError(f"{obj.name}: CODE helper must not be exported")
-    return outcome
+    return "physical reads verified in uCsim; private calls and listing match the executed image"
 
 
 def check(args, out):
