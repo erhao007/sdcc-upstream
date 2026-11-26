@@ -288,29 +288,61 @@ mcs251ApplyPointerOffset (iCode * ic, const char *rname, bool farPtr)
     }
 }
 
+static bool needsCodeReadHelper;
+
+static void
+emitFarCodeRead (void)
+{
+  symbol *physical = newiTempLabel (NULL);
+  symbol *done = newiTempLabel (NULL);
+
+  /* A relocatable object can later read physical Flash. Test DPXL
+     without changing carry; logical CODE still requires MOVC. */
+  emitcode ("mov", "a,dpxl");
+  emitcode ("cpl", "a");
+  emitcode ("anl", "a,#0xfe");
+  emitcode ("jz", "!tlabel", labelKey2num (physical->key));
+  emitcode ("clr", "a");
+  emitcode ("movc", "a,@a+dptr");
+  emitcode ("sjmp", "!tlabel", labelKey2num (done->key));
+  emitLabel (physical);
+  emitcode ("mov", "a,@dpx");
+  emitLabel (done);
+}
+
 static void
 loadFarPointerByte (bool code)
 {
-  if (code)
+  if (!code)
+    emitcode ("mov", "a,@dpx");
+  else if (optimize.codeSize)
     {
-      symbol *physical = newiTempLabel (NULL);
-      symbol *done = newiTempLabel (NULL);
-
-      /* A relocatable object can later read physical Flash. Test DPXL
-         without changing carry; logical CODE still requires MOVC. */
-      emitcode ("mov", "a,dpxl");
-      emitcode ("cpl", "a");
-      emitcode ("anl", "a,#0xfe");
-      emitcode ("jz", "!tlabel", labelKey2num (physical->key));
-      emitcode ("clr", "a");
-      emitcode ("movc", "a,@a+dptr");
-      emitcode ("sjmp", "!tlabel", labelKey2num (done->key));
-      emitLabel (physical);
-      emitcode ("mov", "a,@dpx");
-      emitLabel (done);
+      /* This leaf borrows one three-byte return frame and keeps DPX and CY. */
+      needsCodeReadHelper = true;
+      emitcode ("ecall", MCS251_CODE_READ_HELPER);
     }
   else
-    emitcode ("mov", "a,@dpx");
+    emitFarCodeRead ();
+}
+
+void
+mcs251_emitCodeReadHelper (FILE *of)
+{
+  struct dbuf_s body;
+
+  if (!needsCodeReadHelper)
+    return;
+
+  tfprintf (of, "\t!areacode\n", options.code_seg);
+  fputs ("\t.local\t" MCS251_CODE_READ_HELPER "\n" MCS251_CODE_READ_HELPER ":\n", of);
+
+  initGenLineElement ();
+  emitFarCodeRead ();
+  emitcode ("eret", "");
+  dbuf_init (&body, 128);
+  printLine (genLine.lineHead, &body);
+  dbuf_write_and_destroy (&body, of);
+  destroy_line_list ();
 }
 
 static void

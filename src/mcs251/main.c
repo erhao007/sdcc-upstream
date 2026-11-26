@@ -965,7 +965,12 @@ asmLineNodeFromLineNode (lineNode *ln)
          as not touching A, and deletes a "mov a,r4" that feeds the
          call's fourth argument (e.g. floorf's r=x passing x to
          ___fs2slong), corrupting the float exponent byte. */
-      if (!strcmp (inst, "ecall") || !strcmp (inst, "lcall"))
+      if (!strcmp (inst, "ecall") && !strcmp (op1, MCS251_CODE_READ_HELPER))
+        {
+          updateOpRW (aln, "dpx", "r");
+          mcs251UpdateRegRW (aln, A_IDX, "w");
+        }
+      else if (!strcmp (inst, "ecall") || !strcmp (inst, "lcall"))
         {
           aln->regsRead = bitVectSetBit (aln->regsRead, A_IDX);
           aln->regsRead = bitVectSetBit (aln->regsRead, B_IDX);
@@ -1177,7 +1182,7 @@ PORT mcs251_port =
   _mcs251_rtrackUpdate,
   _mcs251_keywords,
   _mcs251_genAssemblerStart,
-  NULL,                         /* no genAssemblerEnd */
+  mcs251_emitCodeReadHelper,
   _mcs251_genIVT,
   _mcs251_genXINIT,
   _mcs251_genInitStartup,
