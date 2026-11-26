@@ -22,6 +22,7 @@ LOGICAL_START = 0x001000
 LOGICAL_UPPER = 0x003000
 # Canonical MCS-251 Source Mode encoding for MOVC A,@A+DPTR.
 LEGACY_CODE_READ = 0x93
+LOCAL_CODE_READ = ".mcs251_read_code"
 
 
 def run(command, folder, name, stdin=None):
@@ -60,7 +61,7 @@ def check_physical_reads(simulator, image, folder):
         "set error unknown_code on\nset opt selfjump_stop 0\n"
         f"break 0x{upper:06x}\nrun 0x{PHYSICAL_START:06x}\nclear 0x{upper:06x}\n"
         f"history clear\nrun 0x{upper:06x} 0x{done:06x}\n"
-        "history info\nhistory list 10000\ndump xram 0xf800 0xf801\nquit\n"
+        "history info\nhistory list 10000\ndump xram 0xf800 0xf803\nquit\n"
     )
     (folder / "ucsim.cmd").write_text(script)
     run_result = run(
@@ -76,7 +77,8 @@ def check_physical_reads(simulator, image, folder):
         raise ValueError("uCsim did not reach both markers with a history")
     size, used, instructions = map(int, history.groups())
     history_output = output[history.end():]
-    dump = re.search(r"^0xf800[ \t]{2,}([0-9a-f]{2}) +([0-9a-f]{2})\b", history_output, re.I | re.M)
+    dump = re.search(r"^0xf800[ \t]{2,}((?:[0-9a-f]{2} +){3}[0-9a-f]{2})\b",
+                     history_output, re.I | re.M)
     if dump is None:
         raise ValueError("FE/FF byte verdict dump is missing")
     trace = history_output[:dump.start()]
@@ -89,7 +91,7 @@ def check_physical_reads(simulator, image, folder):
     legacy = [address for address, opcode in records[:-1] if int(opcode, 16) == LEGACY_CODE_READ]
     if legacy:
         raise ValueError(f"executed legacy MOVC at {', '.join('0x' + address for address in legacy)}")
-    if bytes.fromhex(" ".join(dump.groups())) != bytes((0x32, 0x6D)):
+    if bytes.fromhex(dump[1]) != bytes((0x32, 0x6D, 0x32, 0x6D)):
         raise ValueError("FE/FF byte verdict differs")
     return "physical reads verified in uCsim; completed trace contains no legacy MOVC"
 
@@ -148,8 +150,20 @@ def run_case(args, folder, model, flags, physical, compile_high):
         folder, "link.log",
     )
     require_success(link, "link.log")
-    check = check_physical_reads if physical else check_logical_reads
-    return check(args.s51, image, folder)
+    if not physical:
+        return check_logical_reads(args.s51, image, folder)
+
+    outcome = check_physical_reads(args.s51, image, folder)
+    for obj, call_count in zip(objects, (2, 1)):
+        assembly = obj.with_suffix(".asm").read_text()
+        target = re.escape(LOCAL_CODE_READ)
+        if len(re.findall(rf"^{target}:$", assembly, re.M)) != 1:
+            raise ValueError(f"{obj.name}: expected one private CODE helper")
+        if len(re.findall(rf"^\s*ecall\s+{target}$", assembly, re.M)) != call_count:
+            raise ValueError(f"{obj.name}: expected {call_count} private CODE calls")
+        if re.search(rf"^S\s+{target}\s", obj.read_text(), re.M):
+            raise ValueError(f"{obj.name}: CODE helper must not be exported")
+    return outcome
 
 
 def check(args, out):
