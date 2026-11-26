@@ -291,7 +291,7 @@ mcs251ApplyPointerOffset (iCode * ic, const char *rname, bool farPtr)
 static void
 loadFarPointerByte (bool code)
 {
-  if (code && options.code_loc < 0xfe0000)
+  if (code)
     {
       symbol *physical = newiTempLabel (NULL);
       symbol *done = newiTempLabel (NULL);
