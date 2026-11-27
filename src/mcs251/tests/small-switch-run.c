@@ -16,6 +16,13 @@ classify (unsigned char s)
 }
 
 void
+switch_done (void)
+{
+  for (;;)
+    results[0] = results[0];
+}
+
+void
 main (void)
 {
   unsigned char i;
@@ -25,7 +32,6 @@ main (void)
   __asm
     mov 0x40, dr28               ; selected vector address
     __endasm;
-  results[7] = 0xa5;             /* completion marker */
-  for (;;)
-    ;
+  results[7] = 0xa5;
+  switch_done ();
 }

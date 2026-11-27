@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run small switches in two logical regions and verify the final dispatch address."""
+"""Run MCS-251 switches in logical and physical regions and verify vector addresses."""
 
 import argparse
 import re
@@ -10,15 +10,13 @@ from pathlib import Path
 EXPECTED = [0x11, 0x22, 0x44, 0x88, 0xEE, 0xEE, 0xEE, 0xA5]
 RESULTS_AT = 0x30
 DR28_AT = 0x40        # program snapshots the selected vector address here
-STEPS = 4000          # generous: layout holes march as NOPs first
 
 
-def build(sdcc, source, out, extra_flags):
+def build(sdcc, source, out, location):
     command = [
         str(sdcc), "-mmcs251", "--std=gnu17",
         "--model-large", "--opt-code-speed",
-        *extra_flags,
-        "-o", str(out), str(source),
+        "--code-loc", f"{location:#08x}", "-o", str(out), str(source),
     ]
     completed = subprocess.run(
         command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -36,34 +34,23 @@ def build(sdcc, source, out, extra_flags):
     )
     if len(dispatches) != 1:
         raise AssertionError(f"{out.stem}: expected exactly one indirect EJMP dispatch")
-    table = int(dispatches[0], 16) + 2
-    # classify(3) selects the last vector before the last default-arm call.
-    return out.read_text(), table + 3 * 4
+    mapping = out.with_suffix(".map").read_text()
+    markers = re.findall(r"^C:[ \t]+([0-9a-f]{8})[ \t]+_switch_done\b", mapping, re.I | re.M)
+    if len(markers) != 1:
+        raise AssertionError(f"{out.stem}: expected one completion marker")
+    return int(dispatches[0], 16) + 2, int(markers[0], 16)
 
 
-def inject_boot_ejmp(ihx_text, code_loc):
-    """Prepend a 0x000000 boot record 'EJMP code_loc' (8A hi mid lo)."""
-    if not 0 < code_loc <= 0xFFFFFF:
-        raise AssertionError(f"bad code_loc {code_loc:#x}")
-    data = bytes([0x8A, (code_loc >> 16) & 0xFF,
-                  (code_loc >> 8) & 0xFF, code_loc & 0xFF])
-    rec = bytes([len(data), 0, 0, 0]) + data
-    chk = (-sum(rec)) & 0xFF
-    ela = ":020000040000FA"          # base 0x0000
-    boot = f":{len(data):02X}000000{data.hex().upper()}{chk:02X}"
-    return ela + "\n" + boot + "\n" + ihx_text
-
-
-def run_in_ucsim(s51, workspace, ihx_name):
+def run_in_ucsim(s51, workspace, ihx_name, location, done):
     console = (
         "set error unknown_code on\n"
         "set opt selfjump_stop 0\n"
-        f"step {STEPS}\n"
+        f"run {location:#08x} {done:#08x}\n"
         f"dump iram {RESULTS_AT:#04x} {DR28_AT + 3:#04x}\n"
         "quit\n"
     )
     completed = subprocess.run(
-        [str(s51), "-t251", "-c", "-", "-m", "-S",
+        [str(s51), "-t251", "-c", "-", "-S",
          "in=/dev/null,out=-", ihx_name],
         input=console, cwd=workspace,
         stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -71,8 +58,10 @@ def run_in_ucsim(s51, workspace, ihx_name):
     )
     out = re.sub(r"\x1b\[[0-9;]*[a-zA-Z]|\x1b\[?[0-9]*[a-zA-Z]",
                  "", completed.stdout)
-    if "unknown instruction code" in out or "Invalid instruction" in out:
-        raise AssertionError(f"{ihx_name}: simulator hit an unknown opcode")
+    if completed.returncode or not re.search(
+        rf"^Stop at 0x{done:06x}: \(104\) Breakpoint", out, re.M
+    ):
+        raise AssertionError(f"{ihx_name}: simulator missed the completion marker\n{out}")
     mem = {}
     for m in re.finditer(
             r"^0x([0-9a-f]{2,4})\s+((?:[0-9a-f]{2,4}[ \t]+)+)", out, re.M):
@@ -84,16 +73,34 @@ def run_in_ucsim(s51, workspace, ihx_name):
     return got, dr28
 
 
-def check_image(label, got, dr28, vector):
-    if got != EXPECTED:
+def check_image(label, got, dr28, expected, vector):
+    if got != expected:
         raise AssertionError(
             f"{label}: results "
             f"{' '.join('??' if b is None else f'{b:02x}' for b in got)} "
-            f"!= expected {' '.join(f'{b:02x}' for b in EXPECTED)} "
+            f"!= expected {' '.join(f'{b:02x}' for b in expected)} "
             "(switch arm or default dispatched incorrectly)")
     expected_snapshot = list(vector.to_bytes(4, "big"))
     if dr28 != expected_snapshot:
         raise AssertionError(f"{label}: DR28 snapshot {dr28!r}, expected {expected_snapshot!r}")
+
+
+def wide_switch_fixture(workspace):
+    path = workspace / "wide-switch.c"
+    values = [(index * 197 + 31) & 0xff for index in range(256)]
+    selectors = (0, 1, 63, 64, 127, 128, 254, 255)
+    cases = "".join(f"case {index}: return {byte};\n" for index, byte in enumerate(values))
+    reads = "".join(f"results[{index}] = classify({selector});\n"
+                    for index, selector in enumerate(selectors))
+    path.write_text(
+        "volatile __data __at (0x30) unsigned char results[8];\n"
+        "static unsigned char classify(unsigned char s) { switch (s) {\n"
+        + cases + "} return 0; }\n"
+        "void switch_done(void) { for (;;) results[0] = results[0]; }\n"
+        "void main(void) {\n" + reads
+        + "__asm\nmov 0x40,dr28\n__endasm;\nswitch_done(); }\n"
+    )
+    return path, [values[selector] for selector in selectors]
 
 
 def main():
@@ -112,20 +119,21 @@ def main():
     with tempfile.TemporaryDirectory(prefix="swrun-") as td:
         tdp = Path(td)
 
-        _, low_vector = build(args.sdcc, args.source, tdp / "low.ihx", ())
-        high_loc = 0x010000
-        high_ihx, high_vector = build(
-            args.sdcc, args.source, tdp / "high.ihx",
-            ("--code-loc", f"{high_loc:#x}"),
-        )
-        boot_ihx = inject_boot_ejmp(high_ihx, high_loc)
-        (tdp / "high_boot.ihx").write_text(boot_ihx)
+        for location in (0, 0x010000, 0xFE0000, 0xFF0000):
+            image = tdp / f"small-{location:06x}.ihx"
+            table, done = build(args.sdcc, args.source, image, location)
+            got, dr28 = run_in_ucsim(args.s51, tdp, image.name, location, done)
+            # classify(3) selects the last vector before the default-arm calls.
+            check_image(image.stem, got, dr28, EXPECTED, table + 3 * 4)
 
-        got, dr28 = run_in_ucsim(args.s51, tdp, "low.ihx")
-        check_image("logical region 0", got, dr28, low_vector)
-        got, dr28 = run_in_ucsim(args.s51, tdp, "high_boot.ihx")
-        check_image("logical region 1", got, dr28, high_vector)
-    print("PASS: small-switch values and selected EJMP vectors agree in both logical regions")
+        source, expected = wide_switch_fixture(tdp)
+        location = 0xFE0000
+        image = tdp / "wide-physical.ihx"
+        table, done = build(args.sdcc, source, image, location)
+        got, dr28 = run_in_ucsim(args.s51, tdp, image.name, location, done)
+        check_image(image.stem, got, dr28, expected, table + 255 * 4)
+
+    print("PASS: switch values and selected EJMP vectors agree in four regions and at selector 255")
     return 0
 
 

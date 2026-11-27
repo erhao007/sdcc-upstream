@@ -48,6 +48,14 @@ def function_body(assembly, name):
 
 
 def check_vector_table(body, name, count):
+    if not re.search(
+        r"^[ \t]*mul[ \t]+ab[ \t]*$\n"
+        r"^[ \t]*mov[ \t]+dpl,a[ \t]*$\n"
+        r"^[ \t]*mov[ \t]+dph,b[ \t]*$",
+        body,
+        re.IGNORECASE | re.MULTILINE,
+    ):
+        raise AssertionError(f"{name} loses the high byte of the scaled selector")
     match = re.search(
         r"^[ \t]*add[ \t]+dr28,dpx[ \t]*$\n"
         r"^[ \t]*ejmp[ \t]+@dr28[ \t]*$\n"
