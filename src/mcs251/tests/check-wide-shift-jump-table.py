@@ -47,24 +47,19 @@ def function_body(assembly, name):
     return match.group(1)
 
 
-def check_component_table(body, name):
-    if not re.search(
-        r"^[ \t]*ejmp[ \t]+@dr28[ \t]*$",
+def check_vector_table(body, name, count):
+    match = re.search(
+        r"^[ \t]*add[ \t]+dr28,dpx[ \t]*$\n"
+        r"^[ \t]*ejmp[ \t]+@dr28[ \t]*$\n"
+        r"^[0-9]+\$:$\n"
+        r"((?:[ \t]*ejmp[ \t]+[0-9]+\$[ \t]*\n)+)",
         body,
         re.IGNORECASE | re.MULTILINE,
-    ):
-        raise AssertionError(f"{name} does not use a 24-bit jump table")
-
-    suffixes = (r"\$", r"\$>>8", r"\$>>16")
-    for suffix in suffixes:
-        if not re.search(
-            rf"^[ \t]*\.db[ \t]+[0-9]+{suffix}[ \t]*$",
-            body,
-            re.IGNORECASE | re.MULTILINE,
-        ):
-            raise AssertionError(
-                f"{name} is missing the {suffix} jump-table component"
-            )
+    )
+    if match is None or len(match[1].splitlines()) != count:
+        raise AssertionError(f"{name} does not use {count} four-byte EJMP vectors")
+    if re.search(r"\bmovc\b|\bjmp\s+@a\+dptr", body, re.IGNORECASE):
+        raise AssertionError(f"{name} still uses a region-dependent dispatch")
 
 
 def main():
@@ -107,20 +102,18 @@ def main():
 
         for configuration in ("mcs251", "mcs251-stack-auto"):
             assembly = assemblies[configuration]
-            for function in (
-                "mcs251_large_switch",
-                "mcs251_shift_then_switch",
-                "mcs251_right_shift_then_switch",
+            for function, count in (
+                ("mcs251_large_switch", 20),
+                ("mcs251_shift_then_switch", 8),
+                ("mcs251_right_shift_then_switch", 8),
             ):
-                check_component_table(
+                check_vector_table(
                     function_body(assembly, function),
                     f"{configuration}:{function}",
+                    count,
                 )
 
-        # Small-table path (count <= 7): the region guard must assemble
-        # (-c) under default, --opt-code-speed, and the FF: high-region
-        # code layout, and the emitted slow path must use the legal
-        # DPL/DPH/DPXL + "mov dr28,dpx" construction (never R24-R27).
+        # Small switch vectors must assemble in all three configurations.
         guard_source = source.parent / "small-switch-guard.c"
         for label, extra in (
             ("small-default", ()),
@@ -138,19 +131,9 @@ def main():
                 sdcc, guard_source, "mcs251",
                 workspace / f"{label}.asm", extra, assemble=False,
             )
-            if asm:
-                body = function_body(asm.read_text(), "mcs251_small_switch")
-                if re.search(r"\br2[4-7]\b", body, re.IGNORECASE):
-                    raise AssertionError(
-                        f"{label}: guard slow path uses R24-R27 directly"
-                    )
-                if not re.search(
-                    r"^[ \t]*mov[ \t]+dr28,dpx[ \t]*$",
-                    body, re.IGNORECASE | re.MULTILINE,
-                ):
-                    raise AssertionError(
-                        f"{label}: slow path missing 'mov dr28,dpx'"
-                    )
+            check_vector_table(
+                function_body(asm.read_text(), "mcs251_small_switch"), label, 5
+            )
 
 
 if __name__ == "__main__":
