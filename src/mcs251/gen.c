@@ -11161,145 +11161,35 @@ static void
 genJumpTab (iCode * ic)
 {
   operand *cond = IC_JTCOND (ic);
-  symbol *jtab, *jtablo, *jtabhi, *jtabext, *gtab;
-  unsigned int count;
-  const char *l;
+  symbol *table = newiTempLabel (NULL);
+  symbol *target;
 
   D (emitcode (";", "genJumpTab"));
 
-  count = elementsInSet (IC_JTLABELS (ic));
+  aopOp (cond, ic, FALSE);
+  MOVA (opGet (cond, 0, FALSE, FALSE));
+  freeAsmop (cond, NULL, ic, TRUE);
 
-  if ((count <= 7) ||
-      (count <= 16 && optimize.codeSpeed) ||
-      options.acall_ajmp)
-    {
-      /* MCS251 uses four-byte EJMP table entries. */
-      /* Peephole may not convert ljmp to sjmp or ret
-         labelIsReturnOnly & labelInRange must check
-         currPl->ic->op != JUMPTABLE */
-      aopOp (cond, ic, FALSE);
-      /* get the condition into accumulator */
-      l = opGet (cond, 0, FALSE, FALSE);
-      MOVA (l);
-      /* Scale the selector by the jump-table entry size. */
-      if ((AOP_TYPE (cond) == AOP_REG) || (IS_AOP_PREG (cond) && !AOP (cond)->paged && !IS_VOLATILE (operandType (cond))))
-        {
-          emitRestrictedAccumulatorOp ("add", l);
-          emitcode ("add", "a,acc");
-        }
-      else
-        {
-          MOVB ("#0x04");
-          emitcode ("mul", "ab");
-        }
-      freeAsmop (cond, NULL, ic, TRUE);
+  /* The selector is range-checked by the middle end. Up to 256 vectors
+     require a 10-bit displacement, so keep both bytes of MUL's B:A
+     result and add the relocated base before the indirect jump. */
+  emitcode ("mov", "b,#0x04");
+  emitcode ("mul", "ab");
+  emitcode ("mov", "dpl,a");
+  emitcode ("mov", "dph,b");
+  emitcode ("mov", "dpxl,#0");
+  emitcode ("mov", "dr28,dpx");
+  emitcode ("mov", "dptr,#!tlabel", labelKey2num (table->key));
+  emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (table->key));
+  emitcode ("add", "dr28,dpx");
+  emitcode ("ejmp", "@dr28");
+  _G.dptrCache.valid = false;
 
-      jtab = newiTempLabel (NULL);
-      /* The region semantics of JMP @A+DPTR are PROVISIONAL: the Intel
-         UM prose (FF:) and instruction table (DPXL) contradict each
-         other, the STC32G manual only pins the 16-bit modular add, and
-         this compiler cannot serve as independent normative evidence.
-         Region-0 tables are safe under every non-FF reading, so guard
-         the fast path on DPXL at run time; non-zero regions rebuild
-         the target and dispatch via EJMP @DRk.  CAVEAT: the rebuild
-         itself uses MOVC @A+DPTR, whose region behaviour carries the
-         same provisional status (Intel prose: FF: only; this model and
-         large-model CONST placement rely on the DPX region) — so the
-         guard makes the small-table dispatch independent of the JMP
-         high-byte question, NOT unconditionally safe in every region.
-         Revisit both after the FE:/FF: board verdict. */
-      gtab = newiTempLabel (NULL);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtab->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtab->key));
-      emitcode ("mov", "b,a");
-      emitcode ("mov", "a,dpxl");
-      emitcode ("jz", "!tlabel", labelKey2num (gtab->key));
-      /* slow path (region != 0): selector sits in B, DPX addresses the
-         4-byte EJMP entries.  R24-R27 are NOT individually addressable
-         as byte registers, so assemble the target through DPL/DPH/DPXL
-         and copy it with "mov dr28,dpx" — the same construction the
-         large-table path below uses.  NB: MOVC's region behaviour is
-         itself provisional in the same way as JMP @A+DPTR (the Intel
-         prose says MOVC reads FF:, while this model and the large-model
-         CONST placement above 64 KiB rely on the DPX region); the
-         FE:/FF: board verdict covers both. */
-      emitcode ("mov", "a,b");
-      emitcode ("inc", "a");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 2 (hi) */
-      emitcode ("push", "acc");
-      emitcode ("mov", "a,b");
-      emitcode ("add", "a,#2");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 1 (mid) */
-      emitcode ("push", "acc");
-      emitcode ("mov", "a,b");
-      emitcode ("add", "a,#3");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 0 (lo) */
-      emitcode ("mov", "dpl,a");             /* low byte */
-      emitcode ("pop", "acc");              /* mid */
-      emitcode ("mov", "dph,a");
-      emitcode ("pop", "acc");              /* hi */
-      emitcode ("mov", "dpxl,a");
-      emitcode ("mov", "dr28,dpx");
-      emitcode ("ejmp", "@dr28");
-      emitLabel (gtab);
-      emitcode ("mov", "a,b");           /* restore scaled selector */
-      emitcode ("jmp", "@a+dptr");
-      emitLabel (jtab);
-      /* now generate the jump labels */
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode ("ejmp", "!tlabel", labelKey2num (jtab->key));
-    }
-  else
-    {
-      /* Use one table for each byte of the 24-bit destination. */
-      jtablo = newiTempLabel (NULL);
-      jtabhi = newiTempLabel (NULL);
-      jtabext = newiTempLabel (NULL);
-
-      /* Keep the selector in B while DPX addresses the component tables. */
-      aopOp (cond, ic, FALSE);
-      l = opGet (cond, 0, FALSE, FALSE);
-      wassertl (!BINUSE, "B was in use");
-      MOVB (l);
-      l = "b";
-      freeAsmop (cond, NULL, ic, TRUE);
-
-      /* Reconstruct DPX and jump through an otherwise unallocated dword
-         register so ABI argument registers remain untouched. */
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtablo->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtablo->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitpush ("acc");
-
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtabhi->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtabhi->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitpush ("acc");
-
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtabext->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtabext->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitcode ("mov", "dpxl,a");
-      emitpop ("dph");
-      emitpop ("dpl");
-      emitcode ("mov", "dr28,dpx");
-      emitcode ("ejmp", "@dr28");
-
-      emitLabel (jtablo);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel", labelKey2num (jtab->key));
-
-      emitLabel (jtabhi);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel>>8", labelKey2num (jtab->key));
-
-      emitLabel (jtabext);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel>>16", labelKey2num (jtab->key));
-    }
+  /* Each vector is an actual four-byte EJMP, not an in-memory pointer.
+     Dispatching to an instruction needs no CODE read or region rule. */
+  emitLabel (table);
+  for (target = setFirstItem (IC_JTLABELS (ic)); target; target = setNextItem (IC_JTLABELS (ic)))
+    emitcode ("ejmp", "!tlabel", labelKey2num (target->key));
 }
 
 /* Copy a MCS251 value whose source and destination register tuples can be
