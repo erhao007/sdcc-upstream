@@ -19,6 +19,18 @@ CONFIGURE_POLICY="relocatable-v2-disable-nls-zstd"
 [[ "$PREFIX" = /* ]] || PREFIX="$ROOT/$PREFIX"
 mkdir -p "$BUILD_DIR"
 INSTALL_STAGE="$BUILD_DIR/.openstc32-install-stage"
+if [[ "$(uname -s)" == Darwin ]]; then
+  CONFIGURE_POLICY+="-darwin-reproducible-rsp"
+  # The Apple linker keeps content-derived UUIDs. Apple ar and strip
+  # both need ZERO_AR_DATE when writing archive headers.
+  SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH-$(git -C "$ROOT" show -s --format=%ct HEAD)}"
+  export SOURCE_DATE_EPOCH ZERO_AR_DATE=1
+  # GNU libtool rewrites -Xlinker to -Wl and splits commas in the path.
+  # Pass a compiler response file through the nested build instead.
+  darwin_linker_options="$BUILD_DIR/.stc32-darwin-linker.rsp"
+  printf '%s\n' '-Wl,-reproducible' '-Xlinker' '-oso_prefix' '-Xlinker' \
+    "\"$BUILD_DIR/\"" > "$darwin_linker_options"
+fi
 
 # Host compiler diagnostics and assertion strings can otherwise retain the
 # checkout/build directory through __FILE__.  Release packages must not expose
@@ -89,6 +101,9 @@ if ((configured)); then
         break
       fi
     done
+  fi
+  if [[ -n "${darwin_linker_options-}" ]]; then
+    configure_ldflags="${configure_ldflags:+$configure_ldflags }@$darwin_linker_options"
   fi
   (
     cd "$BUILD_DIR"
@@ -282,9 +297,11 @@ test -x "$SDCC"
 test -f "$HEADER"
 test -f "$LIB"
 
-python3 "$SUPPORT_ROOT/tools/install_identity.py" \
-  --source-root "$ROOT" \
-  --prefix "$PREFIX"
+identity_args=(--source-root "$ROOT" --prefix "$PREFIX")
+if [[ "$(uname -s)" == Darwin ]]; then
+  identity_args+=(--source-timestamp)
+fi
+python3 "$SUPPORT_ROOT/tools/install_identity.py" "${identity_args[@]}"
 
 echo "STC32 toolchain ready: $PREFIX"
 echo "SDCC: $SDCC"
