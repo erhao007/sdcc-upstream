@@ -545,11 +545,13 @@ class ReleaseToolTests(unittest.TestCase):
             return record
 
         with mock.patch.dict(
-                os.environ, {"STC32_SOURCE_COMMIT": self.head}), \
+                os.environ, {"STC32_SOURCE_COMMIT": self.head,
+                             "SOURCE_DATE_EPOCH": "1"}), \
+                mock.patch.object(install_identity, "source_epoch", return_value=1767225600), \
                 mock.patch.object(
                     install_identity, "tool_record", side_effect=fake_tool_record):
             manifest_path, artifact_path, count = install_identity.build_manifests(
-                self.source, self.prefix)
+                self.source, self.prefix, source_timestamp=True)
         toolchain = json.loads(manifest_path.read_text(encoding="utf-8"))
         artifacts = json.loads(artifact_path.read_text(encoding="utf-8"))
         self.assertEqual(toolchain["schema"], install_identity.TOOLCHAIN_SCHEMA)
@@ -558,6 +560,8 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertEqual(set(toolchain["runtimes"]), set(install_identity.RUNTIME_MODELS))
         self.assertEqual(toolchain["source"]["root"], toolchain["source"]["upstream"])
         self.assertFalse(toolchain["source_dirty"])
+        self.assertEqual(toolchain["built_at_utc"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(artifacts["built_at_utc"], toolchain["built_at_utc"])
         self.assertEqual(count, len(artifacts["files"]))
 
     def test_install_rejects_extra_dirty_and_unsafe_paths(self) -> None:

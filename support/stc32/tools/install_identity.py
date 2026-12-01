@@ -40,6 +40,12 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def source_epoch(source_root: Path) -> int:
+    return int(subprocess.check_output(
+        ["git", "show", "-s", "--format=%ct", "HEAD"], cwd=source_root, text=True,
+    ).strip())
+
+
 def source_state(source_root: Path) -> tuple[str, str, bool]:
     source_root = Path(source_root).resolve()
     try:
@@ -132,7 +138,8 @@ def tool_record(prefix: Path, name: str, arguments: tuple[str, ...],
     return record
 
 
-def build_manifests(source_root: Path, prefix: Path) -> tuple[Path, Path, int]:
+def build_manifests(source_root: Path, prefix: Path, *,
+                    source_timestamp: bool = False) -> tuple[Path, Path, int]:
     source_root = Path(source_root).resolve()
     prefix = Path(prefix).resolve()
     commit, state_sha256, dirty = source_state(source_root)
@@ -195,7 +202,10 @@ def build_manifests(source_root: Path, prefix: Path) -> tuple[Path, Path, int]:
         if candidate.is_file() and relative not in METADATA_PATHS:
             artifact_files.append(file_record(candidate, prefix))
 
-    built_at = datetime.now(timezone.utc).isoformat()
+    built_at = (
+        datetime.fromtimestamp(source_epoch(source_root), timezone.utc)
+        if source_timestamp else datetime.now(timezone.utc)
+    )
     common = {
         "target": "stc32",
         "architecture": "mcs251",
@@ -210,7 +220,7 @@ def build_manifests(source_root: Path, prefix: Path) -> tuple[Path, Path, int]:
         "source_dirty": dirty,
         "source_state_sha256": state_sha256,
         "compatibility": compatibility,
-        "built_at_utc": built_at,
+        "built_at_utc": built_at.isoformat(),
     }
     artifact_manifest = {
         "schema": ARTIFACT_SCHEMA,
@@ -251,8 +261,12 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--source-root", type=Path, required=True)
     parser.add_argument("--prefix", type=Path, required=True)
+    parser.add_argument("--source-timestamp", action="store_true",
+                        help="use the source commit time in installation manifests")
     args = parser.parse_args()
-    manifest, artifacts, count = build_manifests(args.source_root, args.prefix)
+    manifest, artifacts, count = build_manifests(
+        args.source_root, args.prefix, source_timestamp=args.source_timestamp,
+    )
     print(f"toolchain manifest: {manifest}")
     print(f"artifact manifest: {artifacts} ({count} files)")
 
