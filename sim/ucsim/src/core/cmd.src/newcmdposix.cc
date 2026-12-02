@@ -451,7 +451,15 @@ cl_commander::init(void)
     }
   if (app->rgdb_port > 0)
     {
-      c= new cl_rgdb_listener(app->rgdb_port, app, app->sim);
+      cl_f *listener= mk_srv(app->rgdb_port, app->rgdb_bind_address);
+      if (app->rgdb_bind_address && !listener->opened())
+	{
+	  delete listener;
+	  fprintf(stderr, "Cannot open the RGDB loopback listener on port %d\n",
+		  app->rgdb_port);
+	  exit(1);
+	}
+      c= new cl_rgdb_listener(listener, app, app->sim);
       c->init();
       add_console(c);
     }

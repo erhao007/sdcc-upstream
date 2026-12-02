@@ -296,7 +296,7 @@ cl_io::restore_attributes()
 }
 
 int
-mk_srv_socket(int port)
+mk_srv_socket(int port, unsigned long address)
 {
   int sock, i;
   struct sockaddr_in name;
@@ -317,10 +317,16 @@ mk_srv_socket(int port)
     }
   name.sin_family     = AF_INET;
   name.sin_port       = htons(port);
-  name.sin_addr.s_addr= htonl(INADDR_ANY);
+  name.sin_addr.s_addr= htonl(address);
   if (bind(sock, (struct sockaddr *)&name, sizeof(name)) < 0)
     {
       perror("bind");
+      close(sock);
+      return(0);
+    }
+  if (listen(sock, 50) < 0 && address)
+    {
+      perror("listen");
       close(sock);
       return(0);
     }
@@ -364,11 +370,12 @@ cp_io(int file_id, const char *mode)
 }
 
 class cl_f *
-mk_srv(int server_port)
+mk_srv(int server_port, unsigned long address)
 {
   class cl_io *io;
 
   io= new cl_io(server_port);
+  io->server_address= address;
   io->init();
   io->type= F_LISTENER;
   return io;

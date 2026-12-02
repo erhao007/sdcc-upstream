@@ -101,6 +101,7 @@ public:
   int retval;
   class cl_console_stdout *ocon;
   int rgdb_port;
+  unsigned long rgdb_bind_address;
   enum hw_cath con_hw_cath;
   int con_hw_id;
   chars con_hw_name;
