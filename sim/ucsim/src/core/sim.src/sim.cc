@@ -464,8 +464,8 @@ cl_sim::mem_cell_changed(class cl_address_space *mem, t_addr addr)
  ********************************************************************
  */
 
-cl_rgdb_listener::cl_rgdb_listener(int serverport, class cl_app *the_app, cl_sim *asim):
-  cl_listen_console(serverport, the_app)
+cl_rgdb_listener::cl_rgdb_listener(cl_f *listener, class cl_app *the_app, cl_sim *asim):
+  cl_listen_console(listener, the_app)
 {
   sim= asim;
 }

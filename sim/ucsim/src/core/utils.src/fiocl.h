@@ -222,17 +222,18 @@ class cl_f: public cl_base
   virtual bool get_escape() { return proc_escape; }
  public:
   int server_port;
+  unsigned long server_address; // Host byte order, or zero for any address.
 
  public:
 };
 
 //extern void deb(const char *format, ...);
 
-extern int mk_srv_socket(int port);
+extern int mk_srv_socket(int port, unsigned long address);
 
 extern class cl_f *mk_io(const char *fn, const char *mode);
 extern class cl_f *cp_io(int file_id, const char *mode);
-extern class cl_f *mk_srv(int server_port);
+extern class cl_f *mk_srv(int server_port, unsigned long address= 0);
 extern int srv_accept(class cl_f *listen_io,
 		      class cl_f **fin, class cl_f **fout);
 
