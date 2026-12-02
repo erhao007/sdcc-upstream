@@ -22,13 +22,21 @@ from pathlib import Path
 
 
 SELECTED_BASELINES = {
-    "probe-small": "60c67ced1b28443f8e9b7918f8446cefe7d9e21bf0cbb1e19f28a9aa0cbbb8b4",
-    "probe-large": "323a63123adfa446043ded4fdf8f284c817307f36dcf42f8a2ab8984d0c0ab0e",
-    "probe-stack-auto": "852d439d4d8d7cf374027f0393015d3e3f23e5b63b4007b08aabbd43a780e096",
-    "probe-call24": "9ed02d84f26266b6232c5afa77cd6618a09224f90c27a95dfd4742ee281b69a4",
+    # LT-2 deliberately changes only post-allocation instruction selection:
+    # native WR/DR loads and stores (including reverse-order DR12 stores) plus
+    # bounded literal initializations affect the baseline probe, while the
+    # proved direct tail jump affects callprobe.
+    # Keep hashing the complete output so any unrelated allocation/codegen
+    # drift still fails closed.
+    "probe-small": "45a6f20f2698f7ea1dc03390bb4d561a3e9f12b00bb0b00f95f8d5a5bd6883e3",
+    "probe-large": "548fa2f8f9f88970fd1f9afa11c99a7fc79c3f83f391d991f116fef7e2d9abd4",
+    "probe-stack-auto": "2ef3d6389ba063982ce2aee4d98830636b5ef794dcd639f19b1729877e9d82f1",
+    "probe-call24": "fff25e10db41d1fafde145367e083fe02f5f9a5023bb847a36b5c442cf8e1673",
 }
 
-VERSION_LINE = re.compile(r"^; Version (\S+ \S+).*$", re.M)
+# Git-only revisions may emit an empty `#` build number where imported SVN
+# history emits `#16555`; neither identifier is part of selected codegen.
+VERSION_LINE = re.compile(r"^; Version (\S+)(?: #[^ ]*)?.*$", re.M)
 OPTSDCC_LINE = re.compile(r"^[ \t]*\.optsdcc .*$", re.M)
 
 

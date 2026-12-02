@@ -144,6 +144,458 @@ replace {
 	mov	dr4,%1
 } if notVolatile(%1)
 
+// Offset direct-memory operands spell the first byte as an explicit +0.
+// Keep the dword rule before its word subsets so DR4 is not split into two
+// independent stores or loads.
+replace {
+	mov	r4,(%1 + 0)
+	mov	r5,(%1 + 1)
+	mov	r6,(%1 + 2)
+	mov	r7,(%1 + 3)
+} by {
+	mov	dr4,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r2,(%1 + 0)
+	mov	r3,(%1 + 1)
+} by {
+	mov	wr2,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r4,(%1 + 0)
+	mov	r5,(%1 + 1)
+} by {
+	mov	wr4,%1
+} if notVolatile(%1)
+
+// Comparisons and other short-lived word values commonly use the frozen
+// R6/R7 tuple while retaining the generator's explicit +0 spelling.
+replace {
+	mov	r6,(%1 + 0)
+	mov	r7,(%1 + 1)
+} by {
+	mov	wr6,%1
+} if notVolatile(%1)
+
+// Three-byte pointers frequently leave their low WR6-sized suffix at direct
+// offsets +1/+2.  Preserve either generator visitation order and keep the
+// first (high) byte at +1 under the ABI's big-endian object layout.
+replace {
+	mov	r6,(%1 + 1)
+	mov	r7,(%1 + 2)
+} by {
+	mov	wr6,(%1 + 1)
+} if notVolatile(%1)
+
+replace {
+	mov	r7,(%1 + 2)
+	mov	r6,(%1 + 1)
+} by {
+	mov	wr6,(%1 + 1)
+} if notVolatile(%1)
+
+// The same low-byte-first visit can start at any direct-memory offset.  The
+// consecutive-offset check keeps the native word load equivalent to the two
+// byte loads while allowing stack-auto objects and wider aggregates whose
+// word is not at offset zero or one.
+replace {
+	mov	r7,(%1 + %2)
+	mov	r6,(%1 + %3)
+} by {
+	mov	wr6,(%1 + %3)
+} if inSequence('1' %3 %2), notVolatile(%1)
+
+replace {
+	mov	r5,(%1 + %2)
+	mov	r4,(%1 + %3)
+} by {
+	mov	wr4,(%1 + %3)
+} if inSequence('1' %3 %2), notVolatile(%1)
+
+replace {
+	mov	r3,(%1 + %2)
+	mov	r2,(%1 + %3)
+} by {
+	mov	wr2,(%1 + %3)
+} if inSequence('1' %3 %2), notVolatile(%1)
+
+replace {
+	mov	r1,(%1 + %2)
+	mov	r0,(%1 + %3)
+} by {
+	mov	wr0,(%1 + %3)
+} if inSequence('1' %3 %2), notVolatile(%1)
+
+// Keep the generator's high-byte-first visitation order as a second generic
+// form.  The destination offset is the first byte read by the native pair.
+replace {
+	mov	r0,(%1 + %2)
+	mov	r1,(%1 + %3)
+} by {
+	mov	wr0,(%1 + %2)
+} if inSequence('1' %2 %3), notVolatile(%1)
+
+replace {
+	mov	r2,(%1 + %2)
+	mov	r3,(%1 + %3)
+} by {
+	mov	wr2,(%1 + %2)
+} if inSequence('1' %2 %3), notVolatile(%1)
+
+replace {
+	mov	r4,(%1 + %2)
+	mov	r5,(%1 + %3)
+} by {
+	mov	wr4,(%1 + %2)
+} if inSequence('1' %2 %3), notVolatile(%1)
+
+replace {
+	mov	r6,(%1 + %2)
+	mov	r7,(%1 + %3)
+} by {
+	mov	wr6,(%1 + %2)
+} if inSequence('1' %2 %3), notVolatile(%1)
+
+// R8/R9 are also part of the frozen allocator pool and form the legal WR8
+// tuple.  DR8 is intentionally not selected because its R10/R11 half aliases
+// B/ACC and is excluded from allocation.
+replace {
+	mov	r8,(%1 + 0)
+	mov	r9,(%1 + 1)
+} by {
+	mov	wr8,%1
+} if notVolatile(%1)
+
+// ralloc2 can place a dword in the already-approved R12..R15 bank.  The
+// byte generator writes an explicit +0 on the first byte for offset globals,
+// so match that form directly and select the native DR12 load.
+replace {
+	mov	r12,(%1 + 0)
+	mov	r13,(%1 + 1)
+	mov	r14,(%1 + 2)
+	mov	r15,(%1 + 3)
+} by {
+	mov	dr12,%1
+} if notVolatile(%1)
+
+// The high-bank WR14 pair also appears in forward byte visitation at a
+// nonzero aggregate offset.  Keep this after the wider DR12 rule and require
+// the first byte address to start at +2 so the fixed base/+1 form remains
+// canonical.
+replace {
+	mov	r14,(%1 + %2)
+	mov	r15,(%1 + %3)
+} by {
+	mov	wr14,(%1 + %2)
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+// The adjacent high-bank WR12 pair also appears in forward byte visitation
+// at a nonzero direct-memory offset.  Keep this after the wider DR12 rule and
+// require the first byte address to start at +2 so the fixed base/+1 form
+// remains canonical.
+replace {
+	mov	r12,(%1 + %2)
+	mov	r13,(%1 + %3)
+} by {
+	mov	wr12,(%1 + %2)
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+// The same explicit +0 shape occurs for high-bank word tuples that remain
+// independent values rather than forming one dword.
+replace {
+	mov	r12,(%1 + 0)
+	mov	r13,(%1 + 1)
+} by {
+	mov	wr12,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r14,(%1 + 0)
+	mov	r15,(%1 + 1)
+} by {
+	mov	wr14,%1
+} if notVolatile(%1)
+
+// Values kept live across a call can reach R12..R15 before the call and be
+// loaded from the low-significance byte back to the high-significance byte.
+// Keep this wider rule before reverse-order word subsets.
+replace {
+	mov	r15,(%1 + 3)
+	mov	r14,(%1 + 2)
+	mov	r13,(%1 + 1)
+	mov	r12,%1
+} by {
+	mov	dr12,%1
+} if notVolatile(%1)
+
+// The high-bank WR14 pair can also be visited in reverse order at a
+// nonzero direct-memory offset.  Keep this after the wider DR12 rule so a
+// four-byte tuple is not split, and retain the fixed base/+1 rule below as
+// the canonical zero-offset form.
+replace {
+	mov	r15,(%1 + %2)
+	mov	r14,(%1 + %3)
+} by {
+	mov	wr14,(%1 + %3)
+} if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+// The adjacent high-bank WR12 pair has the same reverse visitation at a
+// nonzero direct-memory offset.  Keep it after the wider DR12 rule and the
+// WR14 subset so an available wider tuple is selected first.
+replace {
+	mov	r13,(%1 + %2)
+	mov	r12,(%1 + %3)
+} by {
+	mov	wr12,(%1 + %3)
+} if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+// R8/R9 form the legal WR8 tuple and can also be visited in reverse order at
+// an arbitrary consecutive offset.  DR8 remains unavailable because R10/R11
+// alias B/ACC, so only fold this word form.
+replace {
+	mov	r9,(%1 + %2)
+	mov	r8,(%1 + %3)
+} by {
+	mov	wr8,(%1 + %3)
+} if inSequence('1' %3 %2), immdInRange(1 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+// A word kept in the top allocator pair can be visited from its low byte back
+// to its high byte.  Keep this after the wider DR12 rule and retain separate
+// reads for volatile sources.
+replace {
+	mov	r15,(%1 + 1)
+	mov	r14,%1
+} by {
+	mov	wr14,%1
+} if notVolatile(%1)
+
+replace {
+	mov	r13,(%1 + 1)
+	mov	r12,%1
+} by {
+	mov	wr12,%1
+} if notVolatile(%1)
+
+// Four-byte assignments can visit the WR8 half from the low-significance
+// byte back to the high-significance byte.  Fold only that proven direct
+// source shape; DR8 remains unavailable because R10/R11 alias B/ACC.
+replace {
+	mov	r9,(%1 + 1)
+	mov	r8,%1
+} by {
+	mov	wr8,%1
+} if notVolatile(%1)
+
+// Mirror the high-bank load selection for direct stores.  Keep the dword
+// rule first so a four-byte tuple is not split into two word stores.
+replace {
+	mov	(%1 + 0),r4
+	mov	(%1 + 1),r5
+	mov	(%1 + 2),r6
+	mov	(%1 + 3),r7
+} by {
+	mov	%1,dr4
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r2
+	mov	(%1 + 1),r3
+} by {
+	mov	%1,wr2
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r4
+	mov	(%1 + 1),r5
+} by {
+	mov	%1,wr4
+} if notVolatile(%1)
+
+// The frozen R6/R7 allocator tuple also occurs in explicit-offset direct
+// stores.  Keep volatile destinations on the byte-at-a-time path.
+replace {
+	mov	(%1 + 0),r6
+	mov	(%1 + 1),r7
+} by {
+	mov	%1,wr6
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r6
+	mov	(%1 + 2),r7
+} by {
+	mov	(%1 + 1),wr6
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 2),r7
+	mov	(%1 + 1),r6
+} by {
+	mov	(%1 + 1),wr6
+} if notVolatile(%1)
+
+// Direct stores have the same arbitrary-offset forms as loads.  Require
+// consecutive addresses and a non-volatile base so a native word store does
+// not combine observable byte accesses.  The +0/+1 forms are handled by the
+// fixed rules above, so these fallback rules begin at an explicit +2 offset.
+replace {
+	mov	(%1 + %2),r1
+	mov	(%1 + %3),r0
+} by {
+	mov	(%1 + %3),wr0
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r3
+	mov	(%1 + %3),r2
+} by {
+	mov	(%1 + %3),wr2
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r5
+	mov	(%1 + %3),r4
+} by {
+	mov	(%1 + %3),wr4
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r7
+	mov	(%1 + %3),r6
+} by {
+	mov	(%1 + %3),wr6
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %3 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r0
+	mov	(%1 + %3),r1
+} by {
+	mov	(%1 + %2),wr0
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r2
+	mov	(%1 + %3),r3
+} by {
+	mov	(%1 + %2),wr2
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r4
+	mov	(%1 + %3),r5
+} by {
+	mov	(%1 + %2),wr4
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + %2),r6
+	mov	(%1 + %3),r7
+} by {
+	mov	(%1 + %2),wr6
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r12
+	mov	(%1 + 1),r13
+	mov	(%1 + 2),r14
+	mov	(%1 + 3),r15
+} by {
+	mov	%1,dr12
+} if notVolatile(%1)
+
+// Call results can reach the frozen R12..R15 tuple before saved registers
+// are restored, which makes the generator store the low byte first.  Match
+// that reverse visitation order as one big-endian native dword store.
+replace {
+	mov	(%1 + 3),r15
+	mov	(%1 + 2),r14
+	mov	(%1 + 1),r13
+	mov	%1,r12
+} by {
+	mov	%1,dr12
+} if notVolatile(%1)
+
+// The high-bank WR14 pair also appears in reverse byte visitation at a
+// nonzero aggregate offset.  Keep this after the wider DR12 rule so a
+// four-byte tuple is not split, require the high-byte address to start at +2
+// so the fixed base/+1 form remains canonical, and keep volatile destinations
+// on the byte-at-a-time path.
+replace {
+	mov	(%1 + %2),r15
+	mov	(%1 + %3),r14
+} by {
+	mov	(%1 + %3),wr14
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+// Apply the same bounded reverse-order fold to the disjoint WR12 pair.  Keep
+// it after the wider DR12 rule and require a high-byte offset of at least +2
+// so the fixed base/+1 form remains the canonical low-offset case.
+replace {
+	mov	(%1 + %2),r13
+	mov	(%1 + %3),r12
+} by {
+	mov	(%1 + %3),wr12
+} if inSequence('1' %3 %2), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+// The high-bank WR14 pair also appears in forward byte visitation at a
+// nonzero aggregate offset.  Keep this after the wider DR12 rule and require
+// the first byte address to start at +2 so the fixed base/+1 form remains
+// canonical.
+replace {
+	mov	(%1 + %2),r14
+	mov	(%1 + %3),r15
+} by {
+	mov	(%1 + %2),wr14
+} if inSequence('1' %2 %3), immdInRange(2 0xffff '+' %2 0 %x4), notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r8
+	mov	(%1 + 1),r9
+} by {
+	mov	%1,wr8
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r12
+	mov	(%1 + 1),r13
+} by {
+	mov	%1,wr12
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 0),r14
+	mov	(%1 + 1),r15
+} by {
+	mov	%1,wr14
+} if notVolatile(%1)
+
+// High-register word values can also be visited from the low-significance
+// byte back to the high-significance byte.  Preserve that generated order
+// while folding only non-volatile direct destinations.  Keep these rules
+// after the wider reverse-order DR12 tuple above so it is not split.
+replace {
+	mov	(%1 + 1),r9
+	mov	%1,r8
+} by {
+	mov	%1,wr8
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r13
+	mov	%1,r12
+} by {
+	mov	%1,wr12
+} if notVolatile(%1)
+
+replace {
+	mov	(%1 + 1),r15
+	mov	%1,r14
+} by {
+	mov	%1,wr14
+} if notVolatile(%1)
+
 replace {
 	mov	%1,wr0
 	mov	(%1 + 2),wr2
@@ -171,6 +623,360 @@ replace {
 } by {
 	mov	%1,dr4
 } if notVolatile(%1)
+
+// A live word copied from the top allocator pair into the low WR2 tuple is
+// emitted from its high byte back to its low byte.  The tuples are disjoint,
+// so preserve the value with one native register-pair move.
+replace {
+	mov	r3,r15
+	mov	r2,r14
+} by {
+	mov	wr2,wr14
+}
+
+// A live word copied from the top allocator pair into WR4 is emitted from
+// its low byte back to its high byte.  Both tuples are disjoint, so preserve
+// the value with one native register-pair move.
+replace {
+	mov	r5,r15
+	mov	r4,r14
+} by {
+	mov	wr4,wr14
+}
+
+// The same reverse visitation order can leave a live word in WR6.  The
+// source and destination tuples are disjoint, so the native pair move is
+// equivalent to the two byte copies and preserves the ABI byte order.
+replace {
+	mov	r7,r15
+	mov	r6,r14
+} by {
+	mov	wr6,wr14
+}
+
+// The same reverse visitation order can leave a live word in WR8.  R8/R9
+// and R14/R15 are disjoint tuples, so one native move preserves the value.
+replace {
+	mov	r9,r15
+	mov	r8,r14
+} by {
+	mov	wr8,wr14
+}
+
+// The high-bank word in WR14 is also copied into the disjoint WR12 tuple in
+// this order.  Preserve the big-endian tuple with one native word move.
+replace {
+	mov	r13,r15
+	mov	r12,r14
+} by {
+	mov	wr12,wr14
+}
+
+// Bubble-sort temporaries can copy the lower high-bank word back into WR14
+// in the opposite direction.  The tuples are disjoint, so this is the same
+// big-endian value transfer as two byte moves.
+replace {
+	mov	r15,r13
+	mov	r14,r12
+} by {
+	mov	wr14,wr12
+}
+
+// A high-byte-first copy can also move the frozen WR14 tuple into WR12.
+// The source and destination pairs are disjoint, so preserve the same
+// big-endian word with one native register-pair move.
+replace {
+	mov	r12,r14
+	mov	r13,r15
+} by {
+	mov	wr12,wr14
+}
+
+// The same low-byte-first order can copy the frozen WR8 tuple into WR14.
+// Both tuples are disjoint, so one native word move preserves the value.
+replace {
+	mov	r15,r9
+	mov	r14,r8
+} by {
+	mov	wr14,wr8
+}
+
+// The high-byte-first order can copy the frozen WR4 tuple into WR12.
+// Both tuples are disjoint, so one native word move preserves the value.
+replace {
+	mov	r13,r5
+	mov	r12,r4
+} by {
+	mov	wr12,wr4
+}
+
+// A low-bank word can also be copied into the disjoint WR12 tuple from its
+// high byte first.  R0/R1 are read-only here, so the native pair move preserves
+// the same big-endian value without changing the pointer-capable source pair.
+replace {
+	mov	r13,r1
+	mov	r12,r0
+} by {
+	mov	wr12,wr0
+}
+
+// The inverse copy can move the frozen WR12 tuple into the pointer-capable
+// WR0 tuple in low-byte-first order.  The pairs are disjoint, so the native
+// word move preserves the same big-endian value as the two byte moves.
+replace {
+	mov	r1,r13
+	mov	r0,r12
+} by {
+	mov	wr0,wr12
+}
+
+// The same low-byte-first transfer can move the frozen WR14 tuple into the
+// pointer-capable WR0 tuple.  The pairs are disjoint, so preserve the value
+// with one native word move.
+replace {
+	mov	r1,r15
+	mov	r0,r14
+} by {
+	mov	wr0,wr14
+}
+
+// The same low-byte-first transfer can move the frozen WR8 tuple into the
+// pointer-capable WR0 tuple.  The pairs are disjoint, so preserve the value
+// with one native word move.
+replace {
+	mov	r1,r9
+	mov	r0,r8
+} by {
+	mov	wr0,wr8
+}
+
+// A high-byte-first copy can also move the frozen WR8 tuple into WR4.
+// The source and destination pairs are disjoint, so preserve the same
+// big-endian word with one native register-pair move.
+replace {
+	mov	r5,r9
+	mov	r4,r8
+} by {
+	mov	wr4,wr8
+}
+
+// The low WR2 tuple can also be copied into the disjoint WR12 tuple in
+// high-byte-first order.  Preserve the same big-endian word with one move.
+replace {
+	mov	r13,r3
+	mov	r12,r2
+} by {
+	mov	wr12,wr2
+}
+
+// The high-byte-first order can also copy the frozen WR4 tuple into WR14.
+// The source and destination pairs are disjoint, so preserve the same word
+// with one native register-pair move.
+replace {
+	mov	r15,r5
+	mov	r14,r4
+} by {
+	mov	wr14,wr4
+}
+
+// A reentrant wide-value path can visit the same WR14<-WR4 tuple from the
+// high byte first.  The source and destination pairs are disjoint, so this
+// order is still an exact big-endian word copy and can use one native move.
+replace {
+	mov	r14,r4
+	mov	r15,r5
+} by {
+	mov	wr14,wr4
+}
+
+// The same high-byte-first order can copy the frozen WR4 tuple into WR8.
+// The source and destination pairs are disjoint, so preserve the word with
+// one native register-pair move.
+replace {
+	mov	r9,r5
+	mov	r8,r4
+} by {
+	mov	wr8,wr4
+}
+
+// The same high-byte-first order can copy the frozen WR6 tuple into WR12.
+// The source and destination pairs are disjoint, so preserve the word with
+// one native register-pair move.
+replace {
+	mov	r13,r7
+	mov	r12,r6
+} by {
+	mov	wr12,wr6
+}
+
+// A shift/rotate path can visit the frozen WR6 tuple from its high byte
+// first.  The source and destination pairs are disjoint, so preserve the
+// same big-endian word with one native register-pair move.
+replace {
+	mov	r12,r6
+	mov	r13,r7
+} by {
+	mov	wr12,wr6
+}
+
+// The same high-byte-first order can copy the frozen WR6 tuple into WR14.
+// The source and destination pairs are disjoint, so preserve the word with
+// one native register-pair move.
+replace {
+	mov	r15,r7
+	mov	r14,r6
+} by {
+	mov	wr14,wr6
+}
+
+// A wide shift path can also visit the lower WR6 tuple before copying it
+// into the disjoint WR14 tuple.  Preserve the same big-endian word with one
+// native register-pair move.
+replace {
+	mov	r14,r6
+	mov	r15,r7
+} by {
+	mov	wr14,wr6
+}
+
+// The low WR2 tuple can also be copied into the disjoint WR14 tuple in
+// high-byte-first order.  Preserve the same big-endian word with one move.
+replace {
+	mov	r15,r3
+	mov	r14,r2
+} by {
+	mov	wr14,wr2
+}
+
+// A 64-bit shift path can visit the lower WR2 tuple before copying it into
+// the disjoint WR14 tuple.  Preserve the same big-endian word with one
+// native register-pair move.
+replace {
+	mov	r14,r2
+	mov	r15,r3
+} by {
+	mov	wr14,wr2
+}
+
+// A live word in the low WR6 tuple can be copied into the frozen WR8 tuple
+// in normal high-byte-first order.  The tuples are disjoint, so one native
+// word move preserves the same big-endian value.
+replace {
+	mov	r9,r7
+	mov	r8,r6
+} by {
+	mov	wr8,wr6
+}
+
+// A word in the low WR2 tuple can also be copied into the frozen WR8 tuple
+// in normal high-byte-first order.  The tuples are disjoint, so preserve the
+// same big-endian value with one native move.
+replace {
+	mov	r9,r3
+	mov	r8,r2
+} by {
+	mov	wr8,wr2
+}
+
+// The same low WR2 word can be copied into the disjoint WR8 tuple in
+// high-byte-first order.  Preserve the big-endian value with one native move.
+replace {
+	mov	r8,r2
+	mov	r9,r3
+} by {
+	mov	wr8,wr2
+}
+
+// A high-byte-first copy can also target the high-bank WR12 tuple from the
+// frozen WR8 tuple.  The source and destination pairs are disjoint, so the
+// native word move preserves the same big-endian value.
+replace {
+	mov	r13,r9
+	mov	r12,r8
+} by {
+	mov	wr12,wr8
+}
+
+// A high-bank word can also be copied into the frozen WR4 tuple in the
+// generator's normal high-byte-first order.  The tuples are disjoint, so the
+// native word move preserves the same big-endian value.
+replace {
+	mov	r5,r13
+	mov	r4,r12
+} by {
+	mov	wr4,wr12
+}
+
+// Normal-order high-bank copies can also target the frozen WR6 tuple.  The
+// source and destination pairs are disjoint and preserve the C byte order.
+replace {
+	mov	r7,r13
+	mov	r6,r12
+} by {
+	mov	wr6,wr12
+}
+
+// Keep the same normal-order high-bank copy available for the low WR2 tuple;
+// the source and destination pairs are disjoint and retain the C byte order.
+replace {
+	mov	r3,r13
+	mov	r2,r12
+} by {
+	mov	wr2,wr12
+}
+
+// A low-byte-first copy can also target the low WR2 tuple from the frozen
+// WR8 tuple.  The pairs are disjoint, so preserve the big-endian value with
+// one native register-pair move.
+replace {
+	mov	r3,r9
+	mov	r2,r8
+} by {
+	mov	wr2,wr8
+}
+
+// The same normal-order copy can target the frozen WR8 tuple.  R8/R9 and
+// R12/R13 are disjoint and retain the generator's big-endian byte order.
+replace {
+	mov	r9,r13
+	mov	r8,r12
+} by {
+	mov	wr8,wr12
+}
+
+// The same high-bank word can be copied into WR8 from its high byte first.
+// The source and destination pairs are disjoint, so preserve the value with
+// one native register-pair move.
+replace {
+	mov	r8,r12
+	mov	r9,r13
+} by {
+	mov	wr8,wr12
+}
+
+// ralloc2 initializes a big-endian word tuple low byte first.  Fold the
+// already-frozen high-register tuples into the native immediate WR form;
+// keep this literal-only so relocatable byte expressions remain untouched.
+replace {
+	mov	r9,#%1
+	mov	r8,#%2
+} by {
+	mov	wr8,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r13,#%1
+	mov	r12,#%2
+} by {
+	mov	wr12,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r15,#%1
+	mov	r14,#%2
+} by {
+	mov	wr14,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
 
 // MOVH writes the high word of a native dword register.  With the big-endian
 // register tuple this is also the C scalar's high word.
@@ -191,6 +997,36 @@ replace {
 } by {
 	movh	dr4,#((%2 << 8) | %1)
 }
+
+// Keep these low-register immediate folds after the wider MOVH patterns so
+// their leading zero-initialization pairs cannot hide a native MOVH match.
+replace {
+	mov	r1,#%1
+	mov	r0,#%2
+} by {
+	mov	wr0,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r3,#%1
+	mov	r2,#%2
+} by {
+	mov	wr2,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r5,#%1
+	mov	r4,#%2
+} by {
+	mov	wr4,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
+
+replace {
+	mov	r7,#%1
+	mov	r6,#%2
+} by {
+	mov	wr6,#((%2 << 8) | %1)
+} if operandsLiteral(%1 %2)
 
 // Logical operations can use native words once both the register tuple and
 // the memory operand are in big-endian order.  A is required to be dead
@@ -491,6 +1327,27 @@ replace {
 // 	;
 // } if optimizeReturn(), notSame(%1 '_longjmp'), labelRefCount(%2 0)
 
+// genCall now emits EJMP only after proving that the current function has no
+// stack frame, stack parameters, bank switch, critical/callee-save epilogue,
+// or result conversion and that this call flows directly to the return label.
+// Once the return label is also unreferenced, its ERET is unreachable and may
+// be removed.  Keep the old generic ECALL matcher disabled: only the backend's
+// per-call proof is allowed to introduce this tail jump.
+replace {
+	ejmp	%1
+	eret
+} by {
+	ejmp	%1
+} if optimizeReturn()
+
+replace {
+	ejmp	%1
+%2:
+	eret
+} by {
+	ejmp	%1
+} if optimizeReturn(), labelRefCount(%2 0)
+
 // === MCS251 code-size optimizations ===
 
 // Eliminate redundant 24-bit dptr reload when dptr is preserved across
@@ -644,51 +1501,110 @@ replace {
 }
 
 
-// Merge byte-pair hardware-stack loads into native 16-bit WR loads.
-// The generator ships 16-bit stack operands through the accumulator one
-// byte at a time:  mov a,@spx-0xNNNN; mov r7,a; mov a,@spx-0x(NNNN+1);
-// mov r6,a  (10 bytes) becomes the native little-endian word load
-// mov wr6,@spx-0x(NNNN+1)  (4 bytes, 6 bytes saved).  inSequence() proves
-// the hex offsets are consecutive.  The byte order was verified against
-// QEMU: WRj loads Rj from the lower address and Rj+1 from the higher one,
-// which is exactly what the accumulator pair produced.
+// Merge non-volatile byte-pair hardware-stack accesses only.
+// Widening a volatile access would change its byte-wise width and order.
+// Guard the whole matched iCode range, including accumulator context.
+// Unconditional low-bank word loads are deliberately absent: the byte
+// sequence leaves A live, and mcs251notUsed('a') always returns false.
+// High-bank loads below either retain a proven overwrite or restore A.
+// The frozen high-bank WR14 tuple can use the same stack-relative indexed
+// form.  Match the following byte fetch as context: it proves that the
+// accumulator value overwritten by the native load is dead, without relying
+// on the generic notUsed('a') hook (which is intentionally conservative for
+// the accumulator).
 replace {
 	mov	a,@spx-0x%1
-	mov	r7,a
+	mov	r15,a
 	mov	a,@spx-0x%2
-	mov	r6,a
+	mov	r14,a
+	mov	a,@spx-0x%3
 } by {
-	mov	wr6,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
+	mov	wr14,@spx-0x%2
+	mov	a,@spx-0x%3
+} if inSequence('1' %1 %2), inSequence('1' %2 %3), notVolatile
 
-replace {
-	mov	a,@spx-0x%1
-	mov	r5,a
-	mov	a,@spx-0x%2
-	mov	r4,a
+// The remaining high-bank pair is a WR12 load.  Preserve the following
+// accumulator reload so the native form has the same observable A value as
+// the byte sequence while folding the adjacent SPX reads.  Capture the full
+// 0x-prefixed offsets so inSequence() also accepts hexadecimal digits A-F.
+replace restart {
+	mov	a,@spx-%1
+	mov	r13,a
+	mov	a,@spx-%2
+	mov	r12,a
+	mov	a,r15
 } by {
-	mov	wr4,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
+	mov	wr12,@spx-%2
+	mov	a,r15
+} if inSequence('1' %1 %2), notVolatile
 
-replace {
-	mov	a,@spx-0x%1
-	mov	r3,a
-	mov	a,@spx-0x%2
-	mov	r2,a
+// The increment path keeps A live only until the carry-propagating R15
+// increment reloads it.  Preserve that reload while folding the preceding
+// high-bank WR12 stack load.
+replace restart {
+	mov	a,@spx-%1
+	mov	r13,a
+	mov	a,@spx-%2
+	mov	r12,a
+	inc	r15
+	mov	a,r15
 } by {
-	mov	wr2,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
+	mov	wr12,@spx-%2
+	inc	r15
+	mov	a,r15
+} if inSequence('1' %1 %2), notVolatile
 
-replace {
-	mov	a,@spx-0x%1
-	mov	r1,a
-	mov	a,@spx-0x%2
-	mov	r0,a
+// An arbitrary following MOV into A can also read its old value (ACC/R11,
+// including direct-address aliases).  Restore the byte form's final A before
+// that MOV instead of assuming that every source is independent of A.
+// Use the direct ACC destination: inherited rule 177.c does not recognize
+// R11 as an A alias and would remove an adjacent MOV A,Rn restoration.
+replace restart {
+	mov	a,@spx-%1
+	mov	r13,a
+	mov	a,@spx-%2
+	mov	r12,a
+	mov	a,%3
 } by {
-	mov	wr0,@spx-0x%2
-} if inSequence('1' %1 %2), notUsed('a')
+	mov	wr12,@spx-%2
+	mov	acc,r12
+	mov	a,%3
+} if inSequence('1' %1 %2), notVolatile
+
+// R8/R9 form the approved WR8 tuple as well.  Restore A before the following
+// MOV for the same reason; DR8 remains closed because R10/R11 alias B/ACC.
+replace restart {
+	mov	a,@spx-%1
+	mov	r9,a
+	mov	a,@spx-%2
+	mov	r8,a
+	mov	a,%3
+} by {
+	mov	wr8,@spx-%2
+	mov	acc,r8
+	mov	a,%3
+} if inSequence('1' %1 %2), notVolatile
 
 // Merge byte-pair hardware-stack stores into native 16-bit WR stores.
+// The high-bank tuple leaves A equal to R14.  Keep the following move to R13
+// in the match and replacement so the native store preserves the byte form's
+// observable accumulator value while still folding the two stack writes.
+replace {
+	mov	a,r15
+	mov	@spx-0x%1,a
+	mov	a,r14
+	mov	@spx-0x%2,a
+	mov	a,r13
+} by {
+	mov	@spx-0x%2,wr14
+	mov	a,r13
+} if inSequence('1' %1 %2), notVolatile
+
+// A native store does not update A, but the byte sequence leaves the high
+// byte there.  Keep that value: the next instruction may read A (including
+// inline assembly compiled with --peep-asm).  Use direct ACC destinations
+// in all six low-bank restorations too: a later restart can expose them to
+// inherited rule 177.c, which does not recognize R11/direct aliases of A.
 replace {
 	mov	a,r7
 	mov	@spx-0x%1,a
@@ -696,7 +1612,120 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr6
-} if inSequence('1' %1 %2)
+	mov	acc,r6
+} if inSequence('1' %1 %2), notVolatile
+
+// A non-volatile two-byte local at the base of the hardware stack is emitted
+// without an explicit first offset before the compiler materializes its
+// address.  Keep the first POP ACC in the match: it overwrites A before the
+// byte sequence can be observed, while volatile accesses remain untouched.
+replace restart {
+	mov	a,r7
+	mov	@spx,a
+	mov	a,r6
+	mov	@spx-0x0001,a
+	mov	dpx,spx
+	sub	dpx,#1
+	push	dpxl
+	push	dph
+	push	dpl
+	pop	acc
+} by {
+	mov	@spx-0x0001,wr6
+	mov	dpx,spx
+	sub	dpx,#1
+	push	dpxl
+	push	dph
+	push	dpl
+	pop	acc
+} if notVolatile
+
+// The low-bank WR4 tuple can use the same zero-offset stack-store form when
+// the destination is non-volatile.  Volatile stack destinations remain
+// byte-wise so each observable write is preserved.  Retain the final A value.
+replace {
+	mov	a,r5
+	mov	@spx,a
+	mov	a,r4
+	mov	@spx-0x0001,a
+} by {
+	mov	@spx-0x0001,wr4
+	mov	acc,r4
+} if notVolatile
+
+// The lower WR2 tuple has the same zero-offset stack-store form.  Keep the
+// non-volatile guard so observable byte-wise writes are preserved for volatile
+// destinations, and retain the final A value.
+replace {
+	mov	a,r3
+	mov	@spx,a
+	mov	a,r2
+	mov	@spx-0x0001,a
+} by {
+	mov	@spx-0x0001,wr2
+	mov	acc,r2
+} if notVolatile
+
+// After the wider WR14 store has been selected, the remaining high-bank
+// WR12 pair can be folded.  Restore the byte form's final A before the
+// following MOV, whose source may itself read A through an alias.
+replace restart {
+	mov	a,r13
+	mov	@spx-0x%1,a
+	mov	a,r12
+	mov	@spx-0x%2,a
+	mov	a,%3
+} by {
+	mov	@spx-0x%2,wr12
+	mov	acc,r12
+	mov	a,%3
+} if inSequence('1' %1 %2), notVolatile
+
+// The frozen WR8 pair has the same stack-store shape and A restoration.
+// Capture the full 0x-prefixed offsets so inSequence() continues to parse
+// hexadecimal digits A-F correctly.
+replace restart {
+	mov	a,r9
+	mov	@spx-%1,a
+	mov	a,r8
+	mov	@spx-%2,a
+	mov	a,%3
+} by {
+	mov	@spx-%2,wr8
+	mov	acc,r8
+	mov	a,%3
+} if inSequence('1' %1 %2), notVolatile
+
+// The WR8 pair can also be followed by a zeroing accumulator write before
+// the zero is stored to another stack slot.  Keep both writes in the match:
+// the native store may leave A different from the byte form, while CLR A
+// restores the same value before the following stack store.
+replace restart {
+	mov	a,r9
+	mov	@spx-%1,a
+	mov	a,r8
+	mov	@spx-%2,a
+	clr	a
+	mov	@spx-%3,a
+} by {
+	mov	@spx-%2,wr8
+	clr	a
+	mov	@spx-%3,a
+} if inSequence('1' %1 %2), notVolatile
+
+// A clear also overwrites the byte form's final accumulator value.  Keep it
+// in the match so the native store preserves the visible state at the same
+// instruction boundary while folding the high-bank pair.
+replace restart {
+	mov	a,r13
+	mov	@spx-0x%1,a
+	mov	a,r12
+	mov	@spx-0x%2,a
+	clr	a
+} by {
+	mov	@spx-0x%2,wr12
+	clr	a
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r5
@@ -705,7 +1734,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr4
-} if inSequence('1' %1 %2)
+	mov	acc,r4
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r3
@@ -714,7 +1744,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr2
-} if inSequence('1' %1 %2)
+	mov	acc,r2
+} if inSequence('1' %1 %2), notVolatile
 
 replace {
 	mov	a,r1
@@ -723,7 +1754,8 @@ replace {
 	mov	@spx-0x%2,a
 } by {
 	mov	@spx-0x%2,wr0
-} if inSequence('1' %1 %2)
+	mov	acc,r0
+} if inSequence('1' %1 %2), notVolatile
 
 // MCS-251 R8-R15 live in a dedicated CPU register file, NOT in IRAM, so they
 // have no "arN" direct-address form (only R0-R7 map to IRAM ar0-ar7).  The

@@ -446,6 +446,25 @@ dbuf_makePath (struct dbuf_s *path, const char *dir, const char *file)
     dbuf_append_str (path, file);
 }
 
+#ifdef _WIN32
+static void
+appendWin32BinDir (struct dbuf_s *dir, const char *path)
+{
+#ifdef __CYGWIN__
+  dbuf_splitPath (path, dir, NULL);
+#else
+  const char *p = path + strlen (path);
+
+  /* Native Windows accepts both separators even when configured with '/'. */
+  while (p != path && p[-1] != '/' && p[-1] != '\\')
+    --p;
+
+  if (p != path)
+    dbuf_append (dir, path, p - path - 1);
+#endif
+}
+#endif
+
 /** Given a file with path information in the binary files directory,
     returns the directory component. Used for discovery of bin
     directory of SDCC installation. Returns NULL if the path is
@@ -459,7 +478,7 @@ getBinPath (const char *prel)
   const char *p;
 
   dbuf_init (&path, 128);
-  dbuf_splitPath (prel, &path, NULL);
+  appendWin32BinDir (&path, prel);
 
   p = dbuf_c_str (&path);
   if ('\0' != *p)
@@ -475,7 +494,7 @@ getBinPath (const char *prel)
         {
           dbuf_init (&path, 128);
 
-          dbuf_splitPath (module, &path, NULL);
+          appendWin32BinDir (&path, module);
           return dbuf_detach_c_str (&path);
         }
       else
@@ -762,7 +781,9 @@ getBuildEnvironment (void)
 #elif defined(__BORLANDC__)
   return "BORLANDC";
 #elif defined(__APPLE__)
-#if defined(__i386__)
+#if defined(__arm64__) || defined(__aarch64__)
+  return "Mac OS X arm64";
+#elif defined(__i386__)
   return "Mac OS X i386";
 #elif defined(__x86_64__)
   return "Mac OS X x86_64";

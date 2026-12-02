@@ -86,7 +86,7 @@ class cl_rgdb_listener: public cl_listen_console
 protected:
   class cl_sim *sim;
 public:
-  cl_rgdb_listener(int serverport, class cl_app *the_app, cl_sim *asim);
+  cl_rgdb_listener(cl_f *listener, class cl_app *the_app, cl_sim *asim);
   virtual class cl_console_base *mk_console(cl_f *fi, cl_f *fo);
 };
 
@@ -96,9 +96,25 @@ protected:
   class cl_sim *sim;
   bool thread_id_reported;
   bool ack;
+  bool waiting_for_stop;
+  chars last_reply;
+  cl_list owned_fetch_breakpoints;
+
+  int register_bytes(int nr) const;
+  bool parse_register(const char *hex, int bytes, t_mem *value) const;
+  void append_register(chars *out, t_mem value, int bytes) const;
+  bool parse_address_length(const char *spec,
+                            t_addr *addr, unsigned long *length) const;
+  bool add_fetch_breakpoint(t_addr addr);
+  bool remove_fetch_breakpoint(t_addr addr);
+  void cleanup_fetch_breakpoints(void);
+  void release_frozen_console(void);
+  int proc_command(chars payload);
 public:
   cl_rgdb(cl_f *fi, cl_f *fo, class cl_app *the_app, class cl_sim *asim);
+  virtual ~cl_rgdb(void);
   virtual int init(void);
+  virtual bool input_active(void) const;
   virtual int read_line(void);
   virtual int proc_input(class cl_cmdset *cmdset);
   virtual int procq(chars l);
@@ -106,6 +122,7 @@ public:
   virtual int reply(const char *s);
   virtual int reply(chars s) { return reply(s.c_str()); }
   virtual void send(const char *s);
+  virtual void notify_stop(int reason);
 };
 
 

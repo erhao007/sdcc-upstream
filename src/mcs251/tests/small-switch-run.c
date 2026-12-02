@@ -1,24 +1,5 @@
-/* Runtime counterpart of the genJumpTab region guard (ST-1): the
-   small-table fast path dispatches via JMP @A+DPTR when the table is in
-   region 0 and through the DPXL!=0 slow path (MOVC rebuild + EJMP @DR28)
-   otherwise.  check-small-switch-run.py builds this source twice —
-   default code location and --code-loc 0x010000 (the uCsim 251 model
-   has ROM only up to 0x01ffff, so region FF: cannot be simulated; the
-   guard triggers for any nonzero DPXL, region 01 included) — runs both
-   images in uCsim and asserts every switch arm and the default arm
-   produce identical, correct bytes.
-
-   Output equivalence alone cannot prove WHICH path executed (uCsim's
-   high-region JMP @A+DPTR also dispatches correctly), so the program
-   self-reports the executed path: after the dispatching calls, the
-   inline "mov 0x40,dr28" snapshots DR28 to IRAM 0x40..0x43.  DR28 is
-   written only by the slow path's "mov dr28,dpx"; a correct region-01
-   run leaves the region byte (IRAM 0x41) at 0x01, while a mutated
-   build that always takes the fast path leaves all four bytes zero —
-   and the region-0 build must stay all-zero (fast path taken).
-
-   MOVC/JMP high-region semantics stay provisional until the FE:/FF:
-   board verdict; this check proves E2 (simulator) behaviour only. */
+/* Runtime test for small EJMP-vector switches. The runner checks the results
+   and matches DR28 against the linked vector for the last in-range selector. */
 volatile __data __at (0x30) unsigned char results[8];
 
 static unsigned char
@@ -35,6 +16,13 @@ classify (unsigned char s)
 }
 
 void
+switch_done (void)
+{
+  for (;;)
+    results[0] = results[0];
+}
+
+void
 main (void)
 {
   unsigned char i;
@@ -42,9 +30,8 @@ main (void)
     results[i] = classify (i);
   results[6] = classify (200);   /* default arm (no table dispatch) */
   __asm
-    mov 0x40, dr28               ; DR28 snapshot: slow-path sentinel
+    mov 0x40, dr28               ; selected vector address
     __endasm;
-  results[7] = 0xa5;             /* completion marker */
-  for (;;)
-    ;
+  results[7] = 0xa5;
+  switch_done ();
 }

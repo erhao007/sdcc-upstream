@@ -10,7 +10,6 @@ import json
 import re
 import shutil
 import stat
-import subprocess
 import sys
 import tarfile
 import zipfile
@@ -21,12 +20,13 @@ from pathlib import Path
 # source tree immediately before its clean-tree check.
 sys.dont_write_bytecode = True
 from verify_install import verify
-from install_identity import RELEASE_SCHEMA
+from install_identity import RELEASE_SCHEMA, source_epoch
 
 
 TOKEN = re.compile(r"^[A-Za-z0-9._-]+$")
 PLATFORMS = {
     "linux-x86_64": ("Linux", "x86_64", "tar.gz"),
+    "linux-arm64": ("Linux", "aarch64", "tar.gz"),
     "macos-arm64": ("Darwin", "arm64", "tar.gz"),
     "windows-x86_64": ("Windows", "AMD64", "zip"),
 }
@@ -34,16 +34,6 @@ PLATFORMS = {
 
 def digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def source_epoch(source_root: Path) -> int:
-    return int(
-        subprocess.check_output(
-            ["git", "show", "-s", "--format=%ct", "HEAD"],
-            cwd=source_root,
-            text=True,
-        ).strip()
-    )
 
 
 def installed_files(prefix: Path) -> list[Path]:

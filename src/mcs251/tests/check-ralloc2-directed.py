@@ -49,6 +49,20 @@ from pathlib import Path
 
 STATUS_AT = 0x30
 EXTRAS_STATUS_AT = 0x010100
+LT2_NATIVE_MOVE_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR12_WR6_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR12_WR14_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR12_WR0_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR4_WR8_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR0_WR12_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR0_WR14_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR0_WR8_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR8_WR12_STATUS_AT = 0x010100
+LT2_HIGH_FIRST_WR8_WR2_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR2_WR8_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR14_WR2_STATUS_AT = 0x010100
+LT2_LOW_FIRST_WR14_WR6_STATUS_AT = 0x010100
 STEPS = 1000000
 
 
@@ -56,6 +70,15 @@ def run(command, **kwargs):
     completed = subprocess.run(command, capture_output=True, text=True,
                                errors="replace", **kwargs)
     return completed
+
+
+def compile_failed(completed):
+    # Match diagnostic severity, not words in filenames or warning text.
+    return completed.returncode != 0 or re.search(
+        r"^[ \t]*(?:.*:\d+:\s*|.*\(\d+\)\s*:\s*|at \d+:\s*)?"
+        r"(?:(?:syntax|internal|fatal)\s+)?error(?:\s+[0-9]+)?:|"
+        r"^\?AS(?:xxxx|link)-(?:Error\b|Internal-|Warning-Undefined\b)",
+        completed.stdout + "\n" + completed.stderr, re.I | re.M) is not None
 
 
 def run_ok(command, **kwargs):
@@ -145,22 +168,22 @@ def build_directed_sdcc(ralloc2_source, sdcc, workdir,
         "ralloc2-directed-link\n"
         "ralloc2-directed-main:\n"
         "\t$(CC) $(CFLAGS) $(CPPFLAGS) -Imcs251 "
-        "-c $(MCS251_MAIN) -o $(DIRECTED_MAIN)\n"
+        '-c "$(MCS251_MAIN)" -o "$(DIRECTED_MAIN)"\n'
         "ralloc2-directed-ralloc2:\n"
         "\t$(CXX) $(CXXFLAGS) $(CPPFLAGS) "
-        "$(MCS251_RALLOC2_DEFINES) -c $(MCS251_RALLOC2) "
-        "-o $(DIRECTED_RALLOC2)\n"
+        '$(MCS251_RALLOC2_DEFINES) -c "$(MCS251_RALLOC2)" '
+        '-o "$(DIRECTED_RALLOC2)"\n'
         "ralloc2-directed-support:\n"
-        "\t$(CC) $(CFLAGS) $(CPPFLAGS) -c $(MCS251_SUPPORT) "
-        "-o $(DIRECTED_SUPPORT)\n"
+        '\t$(CC) $(CFLAGS) $(CPPFLAGS) -c "$(MCS251_SUPPORT)" '
+        '-o "$(DIRECTED_SUPPORT)"\n'
         "ralloc2-directed-gen:\n"
         "\t$(CC) $(CFLAGS) $(CPPFLAGS) $(MCS251_GEN_DEFINES) "
-        "-c $(MCS251_GEN) -o $(DIRECTED_GEN)\n"
+        '-c "$(MCS251_GEN)" -o "$(DIRECTED_GEN)"\n'
         "ralloc2-directed-link:\n"
-        "\t$(CXX) $(CXXFLAGS) $(LDFLAGS) -o $(DIRECTED_SDCC) "
+        '\t$(CXX) $(CXXFLAGS) $(LDFLAGS) -o "$(DIRECTED_SDCC)" '
         "$(SLIBOBJS) $(OBJECTS) "
         "$(filter-out mcs251/port.a,$(PORT_LIBS)) "
-        "$(DIRECTED_PORT) $(LIBDIRS) $(LIBS)\n")
+        '"$(DIRECTED_PORT)" $(LIBDIRS) $(LIBS)\n')
 
     make_base = ["make", "-s", "-f", "Makefile", "-f", str(extra_makefile)]
     directed_ralloc2 = workdir / "ralloc2.o"
@@ -303,6 +326,102 @@ def simulate(s51, ihx_path, expected_xdata=None, require_status=True,
     return status, bytes_dump
 
 
+def listed_instructions(listing):
+    """Yield (encoded-byte-count, instruction) pairs from an ASxxxx list."""
+    line_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9A-Fa-f]{2}(?:[ `*+pqrsuv][0-9A-Fa-f]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
+    )
+    for line in listing.read_text(errors="replace").splitlines():
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        encoded = re.findall(r"[0-9A-Fa-f]{2}", match.group(1))
+        yield len(encoded), match.group(2).strip()
+
+
+def selected_pair_copy_bytes(listing, function_name, native_text,
+                             byte_texts, native):
+    """Count an isolated register-pair copy in its own function."""
+    instruction_texts = {
+        re.sub(r"\s+", "", text).lower()
+        for text in ((native_text,) if native else byte_texts)
+    }
+    line_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+"
+        r"([`*+pqrsuv]?[0-9A-Fa-f]{2}(?:[ `*+pqrsuv][0-9A-Fa-f]{2})*)[ \t]{2,}"
+        r"(?:\[[ \t]*[0-9]+\][ \t]+)?[0-9]+[ \t]+(.*)$"
+    )
+    label_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+[0-9]+[ \t]+"
+        r"_[A-Za-z][A-Za-z0-9_]*:[ \t]*$"
+    )
+    function_pattern = re.compile(
+        r"^[ \t]*[0-9A-Fa-f]{6}[ \t]+[0-9]+[ \t]+"
+        rf"_{re.escape(function_name)}:[ \t]*$"
+    )
+    in_function = False
+    matches = []
+    for line in listing.read_text(errors="replace").splitlines():
+        if function_pattern.match(line):
+            in_function = True
+            continue
+        if in_function and label_pattern.match(line):
+            break
+        if not in_function:
+            continue
+        match = line_pattern.match(line)
+        if not match:
+            continue
+        encoded = re.findall(r"[0-9A-Fa-f]{2}", match.group(1))
+        instruction = re.sub(r"\s+", "", match.group(2)).lower()
+        if instruction in instruction_texts:
+            matches.append(len(encoded))
+    return len(matches), sum(matches)
+
+
+def check_pair_static(directed, source, workspace, function_name,
+                      native_text, byte_texts, label, models=None):
+    """Prove a new rule changes only its isolated byte-copy sequence."""
+    copied = workspace / f"{label}.c"
+    shutil.copy(source, copied)
+    if models is None:
+        models = (
+            ("model-small", ("--model-small",)),
+            ("model-large", ("--model-large",)),
+            ("stack-auto", ("--stack-auto",)),
+        )
+    for model, flags in models:
+        outputs = {}
+        for suffix, extra in (("optimized", ()), ("no-peep", ("--no-peep",))):
+            asm = workspace / f"pair-{model}-{suffix}.asm"
+            rel = workspace / f"pair-{model}-{suffix}.rel"
+            run_ok([
+                str(directed), "-mmcs251", *flags, *extra,
+                "--data-loc", "0x38", "-S", "-o", str(asm), str(copied)
+            ], cwd=workspace / "bin")
+            run_ok([
+                str(directed), "-mmcs251", *flags, *extra,
+                "--data-loc", "0x38", "-c", "-o", str(rel), str(copied)
+            ], cwd=workspace / "bin")
+            listing = rel.with_suffix(".lst")
+            outputs[suffix] = selected_pair_copy_bytes(
+                listing, function_name, native_text, byte_texts,
+                suffix == "optimized"
+            )
+        if outputs["optimized"] != (1, 2) or outputs["no-peep"] != (2, 4):
+            raise AssertionError(
+                f"{label} static delta changed for {model}: "
+                f"optimized={outputs['optimized']}, "
+                f"no-peep={outputs['no-peep']}"
+            )
+        print(
+            f"PASS {label} [{model}] static "
+            f"no-peep 4->2 bytes"
+        )
+
+
 def map_symbol_address(map_path, symbol):
     match = re.search(rf"^[^\n]*?([0-9A-Fa-f]{{8}})\s+_?{re.escape(symbol)}\s",
                       map_path.read_text(errors="replace"), re.M)
@@ -328,15 +447,56 @@ def main():
     ap.add_argument("--spill-copy-source", required=True, type=Path)
     ap.add_argument("--ckd-add-source", required=True, type=Path)
     ap.add_argument("--printf-large-source", required=True, type=Path)
+    ap.add_argument("--native-move-source", required=True, type=Path)
+    ap.add_argument("--high-first-source", type=Path)
+    ap.add_argument("--high-first-wr12-wr6-source", type=Path)
+    ap.add_argument("--high-first-wr12-wr14-source", type=Path)
+    ap.add_argument("--high-first-wr12-wr0-source", type=Path)
+    ap.add_argument("--high-first-wr4-wr8-source", type=Path)
+    ap.add_argument("--low-first-wr0-wr12-source", type=Path)
+    ap.add_argument("--low-first-wr0-wr14-source", type=Path)
+    ap.add_argument("--low-first-wr0-wr8-source", type=Path)
+    ap.add_argument("--high-first-wr8-wr12-source", type=Path)
+    ap.add_argument("--high-first-wr8-wr2-source", type=Path)
+    ap.add_argument("--low-first-wr2-wr8-source", type=Path)
+    ap.add_argument("--low-first-wr14-wr2-source", type=Path)
+    ap.add_argument("--low-first-wr14-wr6-source", type=Path)
     args = ap.parse_args()
 
-    for tool in (args.sdcc, args.s51, args.ralloc2_source,
+    tools = (args.sdcc, args.s51, args.ralloc2_source,
                  args.baseline_source, args.extras_source,
                  args.mulreg_source, args.aggregate_source,
                  args.call_source, args.pressure_source, args.wide_source,
                  args.phase2a_source, args.spill_copy_source,
                  args.ckd_add_source,
-                 args.printf_large_source):
+                 args.printf_large_source, args.native_move_source)
+    if args.high_first_source is not None:
+        tools += (args.high_first_source,)
+    if args.high_first_wr12_wr6_source is not None:
+        tools += (args.high_first_wr12_wr6_source,)
+    if args.high_first_wr12_wr14_source is not None:
+        tools += (args.high_first_wr12_wr14_source,)
+    if args.high_first_wr12_wr0_source is not None:
+        tools += (args.high_first_wr12_wr0_source,)
+    if args.high_first_wr4_wr8_source is not None:
+        tools += (args.high_first_wr4_wr8_source,)
+    if args.low_first_wr0_wr12_source is not None:
+        tools += (args.low_first_wr0_wr12_source,)
+    if args.low_first_wr0_wr14_source is not None:
+        tools += (args.low_first_wr0_wr14_source,)
+    if args.low_first_wr0_wr8_source is not None:
+        tools += (args.low_first_wr0_wr8_source,)
+    if args.high_first_wr8_wr12_source is not None:
+        tools += (args.high_first_wr8_wr12_source,)
+    if args.high_first_wr8_wr2_source is not None:
+        tools += (args.high_first_wr8_wr2_source,)
+    if args.low_first_wr2_wr8_source is not None:
+        tools += (args.low_first_wr2_wr8_source,)
+    if args.low_first_wr14_wr2_source is not None:
+        tools += (args.low_first_wr14_wr2_source,)
+    if args.low_first_wr14_wr6_source is not None:
+        tools += (args.low_first_wr14_wr6_source,)
+    for tool in tools:
         if not tool.exists():
             raise AssertionError(f"missing input: {tool}")
     args.sdcc = args.sdcc.resolve()
@@ -353,6 +513,45 @@ def main():
     args.spill_copy_source = args.spill_copy_source.resolve()
     args.ckd_add_source = args.ckd_add_source.resolve()
     args.printf_large_source = args.printf_large_source.resolve()
+    args.native_move_source = args.native_move_source.resolve()
+    if args.high_first_source is not None:
+        args.high_first_source = args.high_first_source.resolve()
+    if args.high_first_wr12_wr6_source is not None:
+        args.high_first_wr12_wr6_source = \
+            args.high_first_wr12_wr6_source.resolve()
+    if args.high_first_wr12_wr14_source is not None:
+        args.high_first_wr12_wr14_source = \
+            args.high_first_wr12_wr14_source.resolve()
+    if args.high_first_wr12_wr0_source is not None:
+        args.high_first_wr12_wr0_source = \
+            args.high_first_wr12_wr0_source.resolve()
+    if args.high_first_wr4_wr8_source is not None:
+        args.high_first_wr4_wr8_source = \
+            args.high_first_wr4_wr8_source.resolve()
+    if args.low_first_wr0_wr12_source is not None:
+        args.low_first_wr0_wr12_source = \
+            args.low_first_wr0_wr12_source.resolve()
+    if args.low_first_wr0_wr14_source is not None:
+        args.low_first_wr0_wr14_source = \
+            args.low_first_wr0_wr14_source.resolve()
+    if args.low_first_wr0_wr8_source is not None:
+        args.low_first_wr0_wr8_source = \
+            args.low_first_wr0_wr8_source.resolve()
+    if args.high_first_wr8_wr12_source is not None:
+        args.high_first_wr8_wr12_source = \
+            args.high_first_wr8_wr12_source.resolve()
+    if args.high_first_wr8_wr2_source is not None:
+        args.high_first_wr8_wr2_source = \
+            args.high_first_wr8_wr2_source.resolve()
+    if args.low_first_wr2_wr8_source is not None:
+        args.low_first_wr2_wr8_source = \
+            args.low_first_wr2_wr8_source.resolve()
+    if args.low_first_wr14_wr2_source is not None:
+        args.low_first_wr14_wr2_source = \
+            args.low_first_wr14_wr2_source.resolve()
+    if args.low_first_wr14_wr6_source is not None:
+        args.low_first_wr14_wr6_source = \
+            args.low_first_wr14_wr6_source.resolve()
 
     variants = [
         ("model-small", ["--model-small"]),
@@ -360,31 +559,125 @@ def main():
         ("stack-auto", ["--stack-auto"]),
     ]
     fixtures = [
-        ("baseline", args.baseline_source, "0x38", STATUS_AT, "iram"),
+        ("baseline", args.baseline_source, "0x38", STATUS_AT, "iram", ()),
         # extras carries nine independent stress shapes.  Keep its verdict in
         # XDATA so the small model can use the complete post-bit-bank DATA
         # window; reserving 0x30..0x37 forced a structural OSEG overflow once
         # the four libraries were correctly rebuilt with the current backend.
-        ("extras", args.extras_source, "0x30", EXTRAS_STATUS_AT, "xdata"),
-        ("aggregate", args.aggregate_source, "0x38", STATUS_AT, "iram"),
+        ("extras", args.extras_source, "0x30", EXTRAS_STATUS_AT, "xdata", ()),
+        ("aggregate", args.aggregate_source, "0x38", STATUS_AT, "iram", ()),
+        ("lt2-native-move", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_NATIVE_MOVE_RUNTIME",)),
+        ("lt2-volatile-load", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_VOLATILE_LOAD_RUNTIME",)),
+        ("lt2-pointer-move", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_POINTER_MOVE_RUNTIME",)),
+        ("lt2-reverse-store", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_REVERSE_STORE_RUNTIME",)),
+        ("lt2-reverse-load", args.native_move_source, "0x38",
+         LT2_NATIVE_MOVE_STATUS_AT, "xdata",
+         ("-DLT2_REVERSE_LOAD_RUNTIME",)),
     ]
+    if args.high_first_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr14-wr4", args.high_first_source, "0x38",
+             LT2_HIGH_FIRST_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR14_WR4_RUNTIME",))
+        )
+    if args.high_first_wr12_wr6_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr12-wr6", args.high_first_wr12_wr6_source,
+             "0x38", LT2_HIGH_FIRST_WR12_WR6_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR12_WR6_RUNTIME",))
+        )
+    if args.high_first_wr12_wr14_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr12-wr14", args.high_first_wr12_wr14_source,
+             "0x38", LT2_HIGH_FIRST_WR12_WR14_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR12_WR14_RUNTIME",))
+        )
+    if args.high_first_wr12_wr0_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr12-wr0", args.high_first_wr12_wr0_source,
+             "0x38", LT2_HIGH_FIRST_WR12_WR0_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR12_WR0_RUNTIME",))
+        )
+    if args.high_first_wr4_wr8_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr4-wr8", args.high_first_wr4_wr8_source,
+             "0x38", LT2_HIGH_FIRST_WR4_WR8_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR4_WR8_RUNTIME",))
+        )
+    if args.low_first_wr0_wr12_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr0-wr12", args.low_first_wr0_wr12_source,
+             "0x38", LT2_LOW_FIRST_WR0_WR12_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR0_WR12_RUNTIME",))
+        )
+    if args.low_first_wr0_wr14_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr0-wr14", args.low_first_wr0_wr14_source,
+             "0x38", LT2_LOW_FIRST_WR0_WR14_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR0_WR14_RUNTIME",))
+        )
+    if args.low_first_wr0_wr8_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr0-wr8", args.low_first_wr0_wr8_source,
+             "0x38", LT2_LOW_FIRST_WR0_WR8_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR0_WR8_RUNTIME",))
+        )
+    if args.high_first_wr8_wr12_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr8-wr12", args.high_first_wr8_wr12_source,
+             "0x38", LT2_HIGH_FIRST_WR8_WR12_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR8_WR12_RUNTIME",))
+        )
+    if args.high_first_wr8_wr2_source is not None:
+        fixtures.append(
+            ("lt2-high-first-wr8-wr2", args.high_first_wr8_wr2_source,
+             "0x38", LT2_HIGH_FIRST_WR8_WR2_STATUS_AT, "xdata",
+             ("-DLT2_HIGH_FIRST_WR8_WR2_RUNTIME",))
+        )
+    if args.low_first_wr2_wr8_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr2-wr8", args.low_first_wr2_wr8_source,
+             "0x38", LT2_LOW_FIRST_WR2_WR8_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR2_WR8_RUNTIME",))
+        )
+    if args.low_first_wr14_wr2_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr14-wr2", args.low_first_wr14_wr2_source,
+             "0x38", LT2_LOW_FIRST_WR14_WR2_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR14_WR2_RUNTIME",))
+        )
+    if args.low_first_wr14_wr6_source is not None:
+        fixtures.append(
+            ("lt2-low-first-wr14-wr6", args.low_first_wr14_wr6_source,
+             "0x38", LT2_LOW_FIRST_WR14_WR6_STATUS_AT, "xdata",
+             ("-DLT2_LOW_FIRST_WR14_WR6_RUNTIME",))
+        )
 
-    with tempfile.TemporaryDirectory(prefix="ralloc2-directed-") as td:
+    # Exercise native build path quoting on every gate run.
+    with tempfile.TemporaryDirectory(prefix="ralloc2-directed- ") as td:
         tdp = Path(td)
         directed = build_directed_sdcc(args.ralloc2_source, args.sdcc, tdp)
 
-        for name, source, data_loc, status_at, status_space in fixtures:
+        for (name, source, data_loc, status_at, status_space,
+             fixture_flags) in fixtures:
             stem = f"fx-{name}"
             shutil.copy(source, tdp / f"{stem}.c")
             for model, flags in variants:
                 ihx = tdp / f"{stem}-{model}.ihx"
                 completed = run(
-                    [str(directed), "-mmcs251", *flags,
+                    [str(directed), "-mmcs251", *flags, *fixture_flags,
                      "--data-loc", data_loc, "-o", str(ihx),
                      str(tdp / f"{stem}.c")], cwd=tdp / "bin")
                 output = completed.stdout + completed.stderr
-                if completed.returncode != 0 or \
-                        re.search(r"error|Undefined", output, re.I):
+                if compile_failed(completed):
                     raise AssertionError(
                         f"{name}/{model}: directed compilation failed"
                         f"({completed.returncode}):\n{output[-800:]}")
@@ -399,6 +692,113 @@ def main():
                 print(f"PASS {name} [{model}] via MT-1E Phase 2A ralloc2 callback "
                       "(compile+link+ucsim, "
                       f"0x55; sha256={sha256(ihx)})")
+
+        if args.high_first_source is not None:
+            check_pair_static(
+                directed, args.high_first_source, tdp,
+                "lt2_high_first_wr14_wr4", "mov wr14,wr4",
+                ("mov r14,r4", "mov r15,r5"),
+                "lt2-high-first-wr14-wr4")
+        if args.high_first_wr12_wr6_source is not None:
+            check_pair_static(
+                directed, args.high_first_wr12_wr6_source, tdp,
+                "lt2_high_first_wr12_wr6", "mov wr12,wr6",
+                ("mov r12,r6", "mov r13,r7"),
+                "lt2-high-first-wr12-wr6")
+        if args.high_first_wr12_wr14_source is not None:
+            check_pair_static(
+                directed, args.high_first_wr12_wr14_source, tdp,
+                "lt2_high_first_wr12_wr14", "mov wr12,wr14",
+                ("mov r12,r14", "mov r13,r15"),
+                "lt2-high-first-wr12-wr14")
+        if args.high_first_wr12_wr0_source is not None:
+            # The isolated decode shape is stable in model-small.  The
+            # large-model occurrences are covered by the full regression
+            # lane, where the allocator's surrounding pressure is retained.
+            check_pair_static(
+                directed, args.high_first_wr12_wr0_source, tdp,
+                "lt2_high_first_wr12_wr0", "mov wr12,wr0",
+                ("mov r13,r1", "mov r12,r0"),
+                "lt2-high-first-wr12-wr0",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
+        if args.high_first_wr4_wr8_source is not None:
+            # The isolated cvu_play_music shape is stable in model-small.
+            # Any other-model occurrences remain covered by the full
+            # regression lane with its original allocator pressure.
+            check_pair_static(
+                directed, args.high_first_wr4_wr8_source, tdp,
+                "cvu_play_music", "mov wr4,wr8",
+                ("mov r5,r9", "mov r4,r8"),
+                "lt2-high-first-wr4-wr8",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
+        if args.low_first_wr0_wr12_source is not None:
+            # The isolated reverse-copy shape is stable in model-small.  The
+            # full regression lanes retain coverage for large and stack-auto
+            # allocator pressure where this exact shape is not emitted.
+            check_pair_static(
+                directed, args.low_first_wr0_wr12_source, tdp,
+                "lt2_low_first_wr0_wr12", "mov wr0,wr12",
+                ("mov r1,r13", "mov r0,r12"),
+                "lt2-low-first-wr0-wr12",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
+        if args.low_first_wr0_wr14_source is not None:
+            # The original loop-15 pressure shape is stable in model-large.
+            # The other models remain covered by their full regression lanes.
+            check_pair_static(
+                directed, args.low_first_wr0_wr14_source, tdp,
+                "lt2_low_first_wr0_wr14", "mov wr0,wr14",
+                ("mov r1,r15", "mov r0,r14"),
+                "lt2-low-first-wr0-wr14",
+                models=(
+                    ("model-large", ("--model-large",)),
+                ))
+        if args.low_first_wr0_wr8_source is not None:
+            # The original 20001124-1 pressure shape is stable in model-small.
+            # The other models remain covered by their full regression lanes.
+            check_pair_static(
+                directed, args.low_first_wr0_wr8_source, tdp,
+                "do_isofs_readdir", "mov wr0,wr8",
+                ("mov r1,r9", "mov r0,r8"),
+                "lt2-low-first-wr0-wr8",
+                models=(
+                    ("model-small", ("--model-small",)),
+                ))
+        if args.high_first_wr8_wr12_source is not None:
+            check_pair_static(
+                directed, args.high_first_wr8_wr12_source, tdp,
+                "lt2_high_first_wr8_wr12", "mov wr8,wr12",
+                ("mov r8,r12", "mov r9,r13"),
+                "lt2-high-first-wr8-wr12")
+        if args.high_first_wr8_wr2_source is not None:
+            check_pair_static(
+                directed, args.high_first_wr8_wr2_source, tdp,
+                "lt2_high_first_wr8_wr2", "mov wr8,wr2",
+                ("mov r8,r2", "mov r9,r3"),
+                "lt2-high-first-wr8-wr2")
+        if args.low_first_wr2_wr8_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr2_wr8_source, tdp,
+                "lt2_low_first_wr2_wr8", "mov wr2,wr8",
+                ("mov r3,r9", "mov r2,r8"),
+                "lt2-low-first-wr2-wr8")
+        if args.low_first_wr14_wr2_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr14_wr2_source, tdp,
+                "lt2_low_first_wr14_wr2", "mov wr14,wr2",
+                ("mov r14,r2", "mov r15,r3"),
+                "lt2-low-first-wr14-wr2")
+        if args.low_first_wr14_wr6_source is not None:
+            check_pair_static(
+                directed, args.low_first_wr14_wr6_source, tdp,
+                "lt2_low_first_wr14_wr6", "mov wr14,wr6",
+                ("mov r14,r6", "mov r15,r7"),
+                "lt2-low-first-wr14-wr6")
 
         # Native-MUL exclusion tripwire.  The probe keeps two live dwords
         # in the two bank DR tuples.  With exclusion active, the product
@@ -428,8 +828,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"mulreg probe ({suffix}) link failed:\n{output[-800:]}")
             sink_address = map_symbol_address(ihx.with_suffix(".map"),
@@ -453,8 +852,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"pointer-register probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -655,8 +1053,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"class-5 probe ({stem}/{suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -759,8 +1156,7 @@ def main():
                 [str(compiler), "-mmcs251", *flags, "-o", str(ihx),
                  str(tdp / f"{phase2a_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"phase-2A probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -944,8 +1340,7 @@ def main():
              "-o", str(layout_mut_ihx), str(tdp / f"{phase2a_stem}.c")],
             cwd=tdp / "bin")
         layout_mut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", layout_mut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 "pointer-layout mutation did not compile/link:\n"
                 f"{layout_mut_output[-800:]}")
@@ -1013,8 +1408,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{agg_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"aggregate probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1098,8 +1492,7 @@ def main():
                  "--data-loc", "0x38", "-o", str(ihx),
                  str(tdp / f"{call_stem}.c")], cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or \
-                    re.search(r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"class-3 probe ({suffix}) link failed:\n{output[-800:]}")
             sink_address = map_symbol_address(ihx.with_suffix(".map"),
@@ -1250,8 +1643,7 @@ def main():
              "--data-loc", "0x38", "-o", str(callmut_ihx),
              str(tdp / f"{call_stem}.c")], cwd=tdp / "bin")
         callmut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", callmut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 f"call-priority mutation compile failed:\n"
                 f"{callmut_output[-500:]}")
@@ -1284,8 +1676,7 @@ def main():
 
         production_ckd = compile_ckd_add(args.sdcc, "production")
         production_ckd_output = production_ckd.stdout + production_ckd.stderr
-        if production_ckd.returncode != 0 or \
-                re.search(r"error|Undefined", production_ckd_output, re.I):
+        if compile_failed(production_ckd):
             raise AssertionError(
                 "production allocator cannot assemble ckd_add/model-large:\n"
                 f"{production_ckd_output[-800:]}")
@@ -1324,8 +1715,7 @@ def main():
                  str(args.printf_large_source), "-o", str(asm_path)],
                 cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or re.search(
-                    r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"printf_large ({suffix}) compilation failed:\n"
                     f"{output[-800:]}")
@@ -1367,8 +1757,7 @@ def main():
                  "-o", str(ihx), str(tdp / f"{spill_copy_stem}.c")],
                 cwd=tdp / "bin")
             output = completed.stdout + completed.stderr
-            if completed.returncode != 0 or re.search(
-                    r"error|Undefined", output, re.I):
+            if compile_failed(completed):
                 raise AssertionError(
                     f"spill-copy probe ({suffix}) link failed:\n"
                     f"{output[-800:]}")
@@ -1418,8 +1807,7 @@ def main():
              "--data-loc", "0x38", "-o", str(sirmut_ihx),
              str(tdp / "fx-aggregate-sirmut.c")], cwd=tdp / "bin")
         sirmut_output = completed.stdout + completed.stderr
-        if completed.returncode != 0 or \
-                re.search(r"error|Undefined", sirmut_output, re.I):
+        if compile_failed(completed):
             raise AssertionError(
                 f"sir-adoption mutation compile failed:\n"
                 f"{sirmut_output[-500:]}")

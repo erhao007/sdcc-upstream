@@ -30,8 +30,8 @@
 ; 24-bit byte count (the fourth byte remains zero).  DR16 is the temporary
 ; destination-pointer save.  It must not be DR8: R11 is the ACC alias, and
 ; MOVC changes ACC between saving and restoring the destination.  XINIT lives
-; in CODE, while XISEG lives in XDATA; use MOVC for the source so the two flat
-; address spaces remain distinct when both occupy 0x01xxxx.
+; in CODE, while XISEG lives in XDATA. Low logical CODE uses MOVC so the two
+; spaces stay distinct at 0x01xxxx; physical FE/FF Flash uses its linear MOV view.
 __mcs51_genXINIT::
 	mov	dptr,#s_XINIT
 	mov	dpxl,#(s_XINIT >> 16)
@@ -46,8 +46,15 @@ __mcs51_genXINIT::
 00001$:
 	mov	dr16,dpx
 	mov	dpx,dr4
+	mov	a,dpxl
+	anl	a,#0xfe
+	cjne	a,#0xfe,00003$
+	mov	a,@dpx
+	sjmp	00004$
+00003$:
 	clr	a
 	movc	a,@a+dptr
+00004$:
 	mov	dr4,dpx
 	mov	dpx,dr16
 	mov	@dpx,a
