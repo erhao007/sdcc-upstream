@@ -19,6 +19,7 @@ from pathlib import Path, PurePosixPath
 
 from verify_release_assets import (
     PLATFORMS,
+    SOURCE_ROOT,
     digest,
     load_object,
     read_archive,
@@ -210,8 +211,9 @@ def verify_compiler_platform_marker(version: str, platform: str) -> None:
 
 
 def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
-             native_compiler: str, forbidden: list[str], output: Path) -> dict:
-    verify_platform(asset_dir, tag, source_commit, platform)
+             native_compiler: str, forbidden: list[str], output: Path,
+             source_root: Path = SOURCE_ROOT) -> dict:
+    verify_platform(asset_dir, tag, source_commit, platform, source_root)
     stem = f"openstc32-toolchain-{tag}-{platform}"
     extension = PLATFORMS[platform][2]
     package = asset_dir / f"{stem}{extension}"
@@ -339,6 +341,8 @@ def main() -> None:
     parser.add_argument("asset_dir", type=Path)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--source-root", type=Path, default=SOURCE_ROOT,
+                        help="Git checkout containing the specified source commit")
     parser.add_argument("--platform", choices=sorted(PLATFORMS), required=True)
     parser.add_argument("--native-compiler", default="cc")
     parser.add_argument("--forbid-path", action="append", default=[])
@@ -352,7 +356,7 @@ def main() -> None:
     output = asset_dir / f"{stem}.validation.json"
     validate(
         asset_dir, args.tag, args.source_commit, args.platform,
-        args.native_compiler, args.forbid_path, output)
+        args.native_compiler, args.forbid_path, output, args.source_root.resolve())
 
 
 if __name__ == "__main__":

@@ -177,6 +177,7 @@ class ReleaseToolTests(unittest.TestCase):
             )
             runtime.parent.mkdir(parents=True, exist_ok=True)
             runtime.write_bytes(f"synthetic-{model}\n".encode())
+            (runtime.parent / "mcs251.lib").write_bytes(f"port-{model}\n".encode())
         header = (
             self.prefix / "share" / "sdcc" / "include" / "mcs251" /
             "stc32g12k128.h"
@@ -312,6 +313,8 @@ class ReleaseToolTests(unittest.TestCase):
                 "test-release",
                 "--source-commit",
                 commit or self.head,
+                "--source-root",
+                str(self.source),
                 "--platform",
                 self.platform,
             ]
@@ -588,6 +591,85 @@ class ReleaseToolTests(unittest.TestCase):
                     with self.assertRaisesRegex(SystemExit, "MCS-251 runtime source"):
                         verify_install.verify(self.prefix, self.source)
                     path.write_bytes(original)
+
+    def test_archive_checks_declared_revision(self) -> None:
+        self._run_packager()
+        (self.source / "device/lib/mcs251/crtxinit.asm").write_bytes(b"; newer revision\n")
+        subprocess.run(["git", "commit", "-qm", "newer source", "--",
+                        "device/lib/mcs251/crtxinit.asm"], cwd=self.source, check=True)
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        empty = self.root / "empty-repository"
+        subprocess.run(["git", "init", "-q", str(empty)], check=True)
+        with self.assertRaisesRegex(SystemExit, "cannot read MCS-251 runtime source"):
+            verify_release_assets.verify_platform(
+                self.output, "test-release", self.head, self.platform,
+                empty,
+            )
+
+    def test_tree_is_not_a_source_commit(self) -> None:
+        tree = subprocess.check_output(
+            ["git", "rev-parse", "HEAD^{tree}"], cwd=self.source, text=True).strip()
+        files = json.loads((self.prefix / install_identity.ARTIFACT_MANIFEST).read_text())
+        for value in (tree, "HEAD"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    SystemExit, "invalid MCS-251 source commit"):
+                install_identity.verify_runtime_payload(files["files"], self.source, value)
+
+    def test_native_validation_uses_explicit_source_repository(self) -> None:
+        self._run_packager()
+        argv = ["validate_package_install.py", str(self.output), "--tag", "test-release",
+                "--platform", self.platform, "--source-commit", self.head,
+                "--source-root", str(self.source)]
+        # Stop after the real archive check, before executing any synthetic tools.
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(
+                validate_package_install, "verify_package_hygiene",
+                side_effect=SystemExit("archive verified")):
+            with self.assertRaisesRegex(SystemExit, "archive verified"):
+                validate_package_install.main()
+        with self.assertRaisesRegex(SystemExit, "full 40-character"):
+            verify_release_assets.verify_platform(
+                self.output, "test-release", "HEAD", self.platform, self.source)
+
+    def test_both_gates_require_each_port_library(self) -> None:
+        for model in install_identity.RUNTIME_MODELS:
+            path = self.prefix / "share/sdcc/lib" / model / "mcs251.lib"
+            for data in (None, b""):
+                with self.subTest(model=model, missing=data is None):
+                    self._check_incomplete_runtime(path, data, "MCS-251 runtime library")
+
+    def test_archive_requires_original_port_sources(self) -> None:
+        for path in sorted(self.installed_asm.glob("*.asm")):
+            for data in (None, b"; same filename from another port\n"):
+                with self.subTest(name=path.name, missing=data is None):
+                    self._check_incomplete_runtime(path, data, "MCS-251 runtime source")
+
+    def _check_incomplete_runtime(self, path: Path, data: bytes | None,
+                                  diagnostic: str) -> None:
+        original = path.read_bytes()
+        try:
+            if data is None:
+                path.unlink()
+            else:
+                path.write_bytes(data)
+            self._write_manifests()
+            # Model an incomplete producer independently of the install gate.
+            argv = ["package_install.py", str(self.prefix), str(self.output),
+                    "--tag", "test-release", "--platform", self.platform,
+                    "--source-root", str(self.source)]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(
+                    package_install, "verify"):
+                package_install.main()
+            self._write_validation()
+            result = self._run_verifier(require_validation=True)
+            with self.subTest(gate="archive"):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+            with self.subTest(gate="install"), self.assertRaisesRegex(
+                    SystemExit, diagnostic):
+                verify_install.verify(self.prefix, self.source)
+        finally:
+            path.write_bytes(original)
 
     def test_install_rejects_extra_dirty_and_unsafe_paths(self) -> None:
         extra = self.prefix / "unlisted.bin"

@@ -60,6 +60,13 @@ it to the current clean Git source state.  `tools/package_install.py` creates a
 deterministic platform package plus checksum and manifest sidecars, and
 `tools/verify_release_assets.py` reopens the archive and verifies every file
 before any workflow artifact or GitHub Release can be published.
+Both checks require a nonempty `mcs251.lib` for each model and compare the
+four original assembly sources in `share/sdcc/lib/src/mcs251/` with the Git
+blobs at the declared source commit. To verify archives from another checkout,
+pass a local Git repository containing that commit via `--source-root` to both
+`verify_release_assets.py` and `validate_package_install.py`. Preserve LF line
+endings on checkout, as CI does. The smoke test and its expected source digest
+continue to use the validation tools' own `mt5d_smoke.c`.
 Package platform identities are `linux-x86_64`, `linux-arm64`, `macos-arm64`,
 and `windows-x86_64`; Linux ARM64 uses native `aarch64` build and validation
 runners.

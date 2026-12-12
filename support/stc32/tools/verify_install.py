@@ -18,6 +18,7 @@ from install_identity import (
     TOOL_COMMANDS,
     records_sha256,
     source_state,
+    verify_runtime_payload,
 )
 
 METADATA = {PurePosixPath(path.as_posix()) for path in METADATA_PATHS}
@@ -218,16 +219,6 @@ def verify(
     if headers.get("files_sha256") != records_sha256(header_entries):
         raise SystemExit("header file-set digest mismatch")
 
-    # The MCS-51 directory contains same-named but different assembly files.
-    # Check the original MCS-251 sources even if the manifest is self-consistent.
-    for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
-                 "crtxclear.asm", "crtxinit.asm"):
-        source = source_root / "device/lib/mcs251" / name
-        installed = prefix / "share/sdcc/lib/src/mcs251" / name
-        if (not source.is_file() or not installed.is_file()
-                or installed.read_bytes() != source.read_bytes()):
-            raise SystemExit(f"missing or mismatched MCS-251 runtime source: {name}")
-
     head, state_sha256, source_dirty = source_state(source_root)
     if expected_host_os and toolchain["host_os"] != expected_host_os:
         raise SystemExit(
@@ -253,6 +244,7 @@ def verify(
     if toolchain.get("artifact_manifest_sha256") != sha256(artifact_path):
         raise SystemExit("toolchain manifest does not bind artifact manifest")
 
+    verify_runtime_payload(entries, source_root, head)
     print(
         "verified install boundary: "
         f"files={len(actual)} host={toolchain['host_os']}/{toolchain['host_arch']} "
