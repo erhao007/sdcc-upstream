@@ -609,7 +609,7 @@ class ReleaseToolTests(unittest.TestCase):
 
     def test_tree_is_not_a_source_commit(self) -> None:
         tree = subprocess.check_output(
-            ["git", "rev-parse", "HEAD^{tree}"], cwd=self.source, text=True).strip()
+            ["git", "write-tree"], cwd=self.source, text=True).strip()
         files = json.loads((self.prefix / install_identity.ARTIFACT_MANIFEST).read_text())
         for value in (tree, "HEAD"):
             with self.subTest(value=value), self.assertRaisesRegex(
