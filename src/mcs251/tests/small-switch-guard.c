@@ -1,8 +1,4 @@
-/* Exercises genJumpTab's small-table path (count <= 7), which emits the
-   provisional JMP @A+DPTR region guard.  The build must assemble (-c):
-   the guard's slow path reconstructs the target through DPL/DPH/DPXL +
-   "mov dr28,dpx" — R24-R27 are not byte-addressable and any direct use
-   fails assembly. */
+/* Check that five dense cases use legal Source Mode EJMP vectors. */
 unsigned char
 mcs251_small_switch (unsigned char selector)
 {

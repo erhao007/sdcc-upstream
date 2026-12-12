@@ -135,6 +135,7 @@ cl_f::cl_f(void)
   file_name= 0;
   file_mode= 0;
   server_port= -1;
+  server_address= 0;
   echo_of= NULL;
   echo_to= NULL;
   echo_color= "";
@@ -160,6 +161,7 @@ cl_f::cl_f(chars fn, chars mode):
   tty= false;
   own= false;
   server_port= -1;
+  server_address= 0;
   echo_of= NULL;
   echo_to= NULL;
   echo_color= "";
@@ -184,6 +186,7 @@ cl_f::cl_f(int the_server_port)
   file_name= 0;
   file_mode= 0;
   server_port= the_server_port;
+  server_address= 0;
   echo_of= NULL;
   echo_to= NULL;
   echo_color= "";
@@ -231,15 +234,13 @@ cl_f::init(void)
 {
   if (server_port > 0)
     {
-      file_id= mk_srv_socket(server_port);
+      file_id= mk_srv_socket(server_port, server_address);
       if (file_id <= 0)
 	{
 	  file_id= -1;
 	  own= false;
 	  return -1;
 	}
-      //fprintf(stdout, "Start listening on port %d\n", server_port);
-      listen(file_id, 50);
       own= true;
       tty= false;
       changed();

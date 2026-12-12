@@ -80,6 +80,14 @@ def assemble_mode(assembler, rows, mode, work_dir):
         marker = FORM_MARKER.search(line)
         if not marker:
             continue
+        # No approved 251 timing table exists. Numeric values here used to
+        # come from an 8051 table indexed by the first emitted byte, even
+        # for prefixed/wide instructions. An absent cycle column is honest;
+        # instruction bytes must still satisfy every existing golden below.
+        if re.search(r"\[\s*\d+\]", line):
+            raise SystemExit(
+                f"unmodelled {mode} cycle count for {marker.group(1)}: {line}"
+            )
         encoded = LISTING_BYTES.match(line)
         if not encoded:
             raise SystemExit(
@@ -122,7 +130,8 @@ def main():
     mnemonics = {row["mnemonic"] for row in rows}
     print(
         f"MCS-251 ISA matrix: {len(rows)} legal operand forms, "
-        f"{len(mnemonics)} instruction families, 2 opcode maps passed"
+        f"{len(mnemonics)} instruction families, 2 opcode maps passed; "
+        "unmodelled cycle columns omitted"
     )
 
 

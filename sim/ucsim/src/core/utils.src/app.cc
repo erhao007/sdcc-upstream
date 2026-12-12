@@ -106,6 +106,7 @@ cl_app::init(int argc, char *argv[])
   if (!have_real_name())
     set_name("application");
   rgdb_port= 0;
+  rgdb_bind_address= 0;
   mk_options();
   proc_arguments(argc, argv);
   class cl_cmdset *cmdset= new cl_cmdset();
@@ -282,7 +283,11 @@ cl_app::run_go(void)
       if (commander->input_avail())
 	done= commander->proc_input();
     }
-  sim->step();
+  /* Input processing may stop a running target (for example an RSP Ctrl-C
+     or a disconnected controlling console).  Do not execute the instruction
+     that was scheduled before the input event after SIM_GO was cleared. */
+  if (sim->state & SIM_GO)
+    sim->step();
   if (jaj)
     {
       class cl_console_base *c= commander->frozen_or_actual();
@@ -339,7 +344,7 @@ print_help(const char *name)
 #ifdef SOCKET_AVAIL
 #define ZOPT "[-z portnum] [-Z portnum]"
 #define KOPT "[-k portnum]"
-#define DOPT //"[-d portnum]"
+#define DOPT "[-D rgdb_loopback=HOST:PORT]"
 #else
 #define ZOPT
 #define KOPT
@@ -370,6 +375,9 @@ print_help(const char *name)
      "  -c file      Open command console on `file' (use `-' for std in/out)\n"
      "  -C cfg_file  Read initial commands from `cfg_file' and execute them\n"
    //"  -d portnum   Act as gdbserver, listen on portnum for gdb connections\n"
+#ifdef SOCKET_AVAIL
+     "  -D rgdb_loopback=HOST:PORT  Start RGDB on an IPv4 loopback endpoint\n"
+#endif
      "  -e command   Execute command on startup\n"
      "  -E           Go, start simulation in emulation mode\n"
      "  -g           Go, start simulation\n"
@@ -453,14 +461,51 @@ static const char *I_opts[]= {
 enum {
   DOPT_CPU_SPEED= 0,
   DOPT_NOWELCOME= 1,
+#ifdef SOCKET_AVAIL
+  DOPT_RGDB_LOOPBACK,
+#endif
   DOPT_ERROR
 };
 
 static const char *D_opts[]= {
   /*DOPT_CPU_SPEED*/	"cpu_speed",
   /*DOPT_NOWELCOME*/    "nowelcome",
+#ifdef SOCKET_AVAIL
+  /*DOPT_RGDB_LOOPBACK*/ "rgdb_loopback",
+#endif
   NULL
 };
+
+#ifdef SOCKET_AVAIL
+static bool
+parse_rgdb_loopback(const char *text, unsigned long &address, int &port)
+{
+  if (!text)
+    return false;
+  unsigned long host= 0;
+  for (int i= 0; i < 4; i++)
+    {
+      if (*text < '0' || *text > '9')
+        return false;
+      char *end;
+      long octet= strtol(text, &end, 10);
+      if (octet > 255 || (*text == '0' && end != text + 1) ||
+          *end != (i < 3 ? '.' : ':'))
+        return false;
+      host= (host << 8) | octet;
+      text= end + 1;
+    }
+  if ((host >> 24) != 127 || *text < '0' || *text > '9')
+    return false;
+  char *end;
+  long parsed_port= strtol(text, &end, 10);
+  if (*end || parsed_port < 1 || parsed_port > 65535)
+    return false;
+  address= host;
+  port= parsed_port;
+  return true;
+}
+#endif
 
 
 int
@@ -475,6 +520,7 @@ cl_app::proc_arguments(int argc, char *argv[])
   
   strcpy(opts, "Amqc:C:D:e:p:PX:vVt:s:S:I:a:whHgGEJo:blBR:U:u:_");
 #ifdef SOCKET_AVAIL
+  bool legacy_rgdb= false;
   strcat(opts, "Z:r:k:z:d:");
 #endif
 
@@ -692,6 +738,12 @@ cl_app::proc_arguments(int argc, char *argv[])
 	  break;
 	}
       case 'd':
+	if (rgdb_bind_address)
+	  {
+	    fprintf(stderr, "-d cannot be combined with -D rgdb_loopback\n");
+	    exit(1);
+	  }
+	legacy_rgdb= true;
 	rgdb_port= strtol(optarg, 0, 0);
 	break;
 #endif
@@ -714,6 +766,20 @@ cl_app::proc_arguments(int argc, char *argv[])
 		case DOPT_NOWELCOME:
 		  nowelcome= true;
 		  break;
+#ifdef SOCKET_AVAIL
+		case DOPT_RGDB_LOOPBACK:
+		  if (legacy_rgdb || rgdb_bind_address)
+		    {
+		      fprintf(stderr, "-D rgdb_loopback requires exactly one RGDB endpoint\n");
+		      exit(1);
+		    }
+		  if (!parse_rgdb_loopback(value, rgdb_bind_address, rgdb_port))
+		    {
+		      fprintf(stderr, "-D rgdb_loopback requires an IPv4 loopback HOST:PORT\n");
+		      exit(1);
+		    }
+		  break;
+#endif
 		default:
 		  /* Unknown suboption. */
 		  fprintf(stderr, "Unknown suboption `%s' for -D\n", value);

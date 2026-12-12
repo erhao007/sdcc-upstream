@@ -35,6 +35,7 @@ import verify_release_assets  # noqa: E402
 
 PLATFORM_BY_HOST = {
     ("Darwin", "arm64"): "macos-arm64",
+    ("Linux", "aarch64"): "linux-arm64",
     ("Linux", "x86_64"): "linux-x86_64",
     ("Windows", "amd64"): "windows-x86_64",
 }
@@ -135,7 +136,17 @@ class ReleaseToolTests(unittest.TestCase):
             check=True,
         )
         (self.source / "tracked.txt").write_text("source\n", encoding="utf-8")
-        subprocess.run(["git", "add", "tracked.txt"], cwd=self.source, check=True)
+        originals = self.source / "device/lib/mcs251"
+        self.installed_asm = self.prefix / "share/sdcc/lib/src/mcs251"
+        originals.mkdir(parents=True)
+        self.installed_asm.mkdir(parents=True)
+        for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
+                     "crtxclear.asm", "crtxinit.asm"):
+            data = f"; MCS-251 {name}\n".encode()
+            (originals / name).write_bytes(data)
+            (self.installed_asm / name).write_bytes(data)
+        subprocess.run(["git", "add", "tracked.txt", "device/lib/mcs251"],
+                       cwd=self.source, check=True)
         subprocess.run(
             ["git", "commit", "-q", "-m", "test source"],
             cwd=self.source,
@@ -166,6 +177,7 @@ class ReleaseToolTests(unittest.TestCase):
             )
             runtime.parent.mkdir(parents=True, exist_ok=True)
             runtime.write_bytes(f"synthetic-{model}\n".encode())
+            (runtime.parent / "mcs251.lib").write_bytes(f"port-{model}\n".encode())
         header = (
             self.prefix / "share" / "sdcc" / "include" / "mcs251" /
             "stc32g12k128.h"
@@ -301,6 +313,8 @@ class ReleaseToolTests(unittest.TestCase):
                 "test-release",
                 "--source-commit",
                 commit or self.head,
+                "--source-root",
+                str(self.source),
                 "--platform",
                 self.platform,
             ]
@@ -426,6 +440,45 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("missing release asset", result.stderr)
 
+    def test_linux_arm64_package_metadata_round_trip(self) -> None:
+        self.assertEqual(
+            package_install.PLATFORMS["linux-arm64"],
+            ("Linux", "aarch64", "tar.gz"),
+        )
+        self.assertEqual(
+            verify_release_assets.PLATFORMS["linux-arm64"],
+            ("Linux", "aarch64", ".tar.gz"),
+        )
+        self.assertEqual(
+            PLATFORM_BY_HOST[("Linux", "aarch64")], "linux-arm64"
+        )
+
+        self.platform = "linux-arm64"
+        self.host_os = "Linux"
+        self.host_arch = "aarch64"
+        self._write_manifests()
+        self._run_packager()
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        package = self.output / (
+            "openstc32-toolchain-test-release-linux-arm64.tar.gz"
+        )
+        self.assertTrue(package.is_file())
+
+    def test_macos_arm64_version_label_matches_package_platform(self) -> None:
+        validate_package_install.verify_compiler_platform_marker(
+            "SDCC : mcs251 4.6.0 #1 (Mac OS X arm64)", "macos-arm64"
+        )
+        with self.assertRaisesRegex(
+            SystemExit, "does not identify macos-arm64"
+        ):
+            validate_package_install.verify_compiler_platform_marker(
+                "SDCC : mcs251 4.6.0 #1 (Mac OS X ppc)", "macos-arm64"
+            )
+        validate_package_install.verify_compiler_platform_marker(
+            "SDCC : mcs251 4.6.0 #1 (Linux)", "linux-arm64"
+        )
+
     def test_package_is_deterministic_and_rejects_build_paths(self) -> None:
         self._run_packager()
         second = self.root / "dist-second"
@@ -505,11 +558,13 @@ class ReleaseToolTests(unittest.TestCase):
             return record
 
         with mock.patch.dict(
-                os.environ, {"STC32_SOURCE_COMMIT": self.head}), \
+                os.environ, {"STC32_SOURCE_COMMIT": self.head,
+                             "SOURCE_DATE_EPOCH": "1"}), \
+                mock.patch.object(install_identity, "source_epoch", return_value=1767225600), \
                 mock.patch.object(
                     install_identity, "tool_record", side_effect=fake_tool_record):
             manifest_path, artifact_path, count = install_identity.build_manifests(
-                self.source, self.prefix)
+                self.source, self.prefix, source_timestamp=True)
         toolchain = json.loads(manifest_path.read_text(encoding="utf-8"))
         artifacts = json.loads(artifact_path.read_text(encoding="utf-8"))
         self.assertEqual(toolchain["schema"], install_identity.TOOLCHAIN_SCHEMA)
@@ -518,7 +573,103 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertEqual(set(toolchain["runtimes"]), set(install_identity.RUNTIME_MODELS))
         self.assertEqual(toolchain["source"]["root"], toolchain["source"]["upstream"])
         self.assertFalse(toolchain["source_dirty"])
+        self.assertEqual(toolchain["built_at_utc"], "2026-01-01T00:00:00+00:00")
+        self.assertEqual(artifacts["built_at_utc"], toolchain["built_at_utc"])
         self.assertEqual(count, len(artifacts["files"]))
+
+    def test_install_requires_original_mcs251_sources(self) -> None:
+        # A fresh manifest can faithfully describe an incomplete installation.
+        for path in sorted(self.installed_asm.glob("*.asm")):
+            original = path.read_bytes()
+            for replacement in (None, b"; same name, different port\n"):
+                with self.subTest(source=path.name, missing=replacement is None):
+                    if replacement is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(replacement)
+                    self._write_manifests()
+                    with self.assertRaisesRegex(SystemExit, "MCS-251 runtime source"):
+                        verify_install.verify(self.prefix, self.source)
+                    path.write_bytes(original)
+
+    def test_archive_checks_declared_revision(self) -> None:
+        self._run_packager()
+        (self.source / "device/lib/mcs251/crtxinit.asm").write_bytes(b"; newer revision\n")
+        subprocess.run(["git", "commit", "-qm", "newer source", "--",
+                        "device/lib/mcs251/crtxinit.asm"], cwd=self.source, check=True)
+        result = self._run_verifier()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        empty = self.root / "empty-repository"
+        subprocess.run(["git", "init", "-q", str(empty)], check=True)
+        with self.assertRaisesRegex(SystemExit, "cannot read MCS-251 runtime source"):
+            verify_release_assets.verify_platform(
+                self.output, "test-release", self.head, self.platform,
+                empty,
+            )
+
+    def test_tree_is_not_a_source_commit(self) -> None:
+        tree = subprocess.check_output(
+            ["git", "write-tree"], cwd=self.source, text=True).strip()
+        files = json.loads((self.prefix / install_identity.ARTIFACT_MANIFEST).read_text())
+        for value in (tree, "HEAD"):
+            with self.subTest(value=value), self.assertRaisesRegex(
+                    SystemExit, "invalid MCS-251 source commit"):
+                install_identity.verify_runtime_payload(files["files"], self.source, value)
+
+    def test_native_validation_uses_explicit_source_repository(self) -> None:
+        self._run_packager()
+        argv = ["validate_package_install.py", str(self.output), "--tag", "test-release",
+                "--platform", self.platform, "--source-commit", self.head,
+                "--source-root", str(self.source)]
+        # Stop after the real archive check, before executing any synthetic tools.
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(
+                validate_package_install, "verify_package_hygiene",
+                side_effect=SystemExit("archive verified")):
+            with self.assertRaisesRegex(SystemExit, "archive verified"):
+                validate_package_install.main()
+        with self.assertRaisesRegex(SystemExit, "full 40-character"):
+            verify_release_assets.verify_platform(
+                self.output, "test-release", "HEAD", self.platform, self.source)
+
+    def test_both_gates_require_each_port_library(self) -> None:
+        for model in install_identity.RUNTIME_MODELS:
+            path = self.prefix / "share/sdcc/lib" / model / "mcs251.lib"
+            for data in (None, b""):
+                with self.subTest(model=model, missing=data is None):
+                    self._check_incomplete_runtime(path, data, "MCS-251 runtime library")
+
+    def test_archive_requires_original_port_sources(self) -> None:
+        for path in sorted(self.installed_asm.glob("*.asm")):
+            for data in (None, b"; same filename from another port\n"):
+                with self.subTest(name=path.name, missing=data is None):
+                    self._check_incomplete_runtime(path, data, "MCS-251 runtime source")
+
+    def _check_incomplete_runtime(self, path: Path, data: bytes | None,
+                                  diagnostic: str) -> None:
+        original = path.read_bytes()
+        try:
+            if data is None:
+                path.unlink()
+            else:
+                path.write_bytes(data)
+            self._write_manifests()
+            # Model an incomplete producer independently of the install gate.
+            argv = ["package_install.py", str(self.prefix), str(self.output),
+                    "--tag", "test-release", "--platform", self.platform,
+                    "--source-root", str(self.source)]
+            with mock.patch.object(sys, "argv", argv), mock.patch.object(
+                    package_install, "verify"):
+                package_install.main()
+            self._write_validation()
+            result = self._run_verifier(require_validation=True)
+            with self.subTest(gate="archive"):
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+            with self.subTest(gate="install"), self.assertRaisesRegex(
+                    SystemExit, diagnostic):
+                verify_install.verify(self.prefix, self.source)
+        finally:
+            path.write_bytes(original)
 
     def test_install_rejects_extra_dirty_and_unsafe_paths(self) -> None:
         extra = self.prefix / "unlisted.bin"
@@ -661,6 +812,10 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn("refusing to mutate existing release", workflow)
         self.assertIn("validate_package_install.py", workflow)
         self.assertIn("--require-validation", workflow)
+        self.assertIn("platform: linux-arm64", workflow)
+        self.assertIn("runner: ubuntu-24.04-arm", workflow)
+        publish_job = workflow.split("  publish-release:", 1)[1]
+        self.assertIn("--platform linux-arm64", publish_job)
         for name in ("ci.yml", "platforms.yml"):
             branch_workflow = (REPOSITORY / ".github/workflows" / name).read_text(
                 encoding="utf-8"
@@ -669,6 +824,12 @@ class ReleaseToolTests(unittest.TestCase):
             self.assertIn("--require-validation", branch_workflow)
             self.assertIn('--forbid-path "$PREFIX"', branch_workflow)
             self.assertIn('--forbid-path "$RUNNER_TEMP"', branch_workflow)
+        platform_workflow = (
+            REPOSITORY / ".github/workflows/platforms.yml"
+        ).read_text(encoding="utf-8")
+        self.assertIn("  linux-arm64:", platform_workflow)
+        self.assertIn("needs: [linux-arm64, macos-arm64, windows-x86_64]",
+                      platform_workflow)
 
         build_script = (
             REPOSITORY / "support/stc32/scripts/build-toolchain.sh"
@@ -757,7 +918,7 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn('for binary in "$dir"/*.exe "$dir"/*.dll',
                       windows_fixups)
         self.assertIn("windows-runtime-components.tsv", windows_fixups)
-        self.assertIn('/ucrt64/share/licenses/$license_name', windows_fixups)
+        self.assertIn('$GOOD_DLL_DIR/../share/licenses/$license_name', windows_fixups)
         self.assertIn('cp -a "$license_source"/. "$license_target/"',
                       windows_fixups)
         self.assertIn("mingw-w64-ucrt-x86_64-gcc-libs", windows_fixups)

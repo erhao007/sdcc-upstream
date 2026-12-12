@@ -290,6 +290,14 @@ public:
 
 /* Abstract microcontroller */
 
+/* A caller that is absent at the SPX boundary differs from a bad frame. */
+enum gdb_frame_pc_status
+{
+  GDB_FRAME_PC_ERROR,
+  GDB_FRAME_PC_VALUE,
+  GDB_FRAME_PC_END
+};
+
 class cl_uc: public /*cl_base*/cl_itab
 {
 private:
@@ -360,6 +368,37 @@ public:
   virtual ~cl_uc(void);
   virtual int init(void);
   virtual const char *id_string(void);
+  virtual const char *gdb_architecture(void) const { return "ucsim"; }
+  virtual const char *gdb_feature_name(void) const { return "ucsim_feat"; }
+  virtual int gdb_register_count(void) const { return 1; }
+  virtual int gdb_pc_register(void) const { return 0; }
+  virtual const char *gdb_register_name(int nr) const
+    { return nr == 0 ? "pc" : NULL; }
+  virtual const char *gdb_register_type(int nr) const
+    { return nr == 0 ? "code_ptr" : NULL; }
+  virtual bool gdb_supports_frame_pc(void) const { return false; }
+  virtual enum gdb_frame_pc_status gdb_read_frame_pc(t_addr stack_offset,
+                                                      t_mem *value)
+    { (void)stack_offset; (void)value; return GDB_FRAME_PC_ERROR; }
+  virtual bool gdb_read_stack_byte(t_addr stack_offset, t_mem *value)
+    { (void)stack_offset; (void)value; return false; }
+  virtual int gdb_register_bitsize(int nr) const
+    { return nr == 0 ? (PCmask > 0xffff ? 24 : 16) : 0; }
+  virtual bool gdb_read_register(int nr, t_mem *value)
+    { if (nr != 0 || !value) return false; *value= PC; return true; }
+  virtual bool gdb_validate_register(int nr, t_mem value) const
+    { return nr == 0 && value <= PCmask; }
+  virtual bool gdb_write_register(int nr, t_mem value)
+    { if (!gdb_validate_register(nr, value)) return false; set_PC(value); return true; }
+  virtual bool gdb_validate_registers(const t_mem *, int) const
+    { return true; }
+  virtual bool gdb_write_registers(const t_mem *values, int count)
+    {
+      for (int nr= 0; nr < count; nr++)
+        if (!gdb_write_register(nr, values[nr]))
+          return false;
+      return true;
+    }
   virtual void reset(void);
   virtual void set_PC(t_addr addr) { PC= addr; }
   virtual void reg_cell_var(class cl_memory_cell *cell,

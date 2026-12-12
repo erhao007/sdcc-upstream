@@ -18,6 +18,7 @@ from install_identity import (
     TOOL_COMMANDS,
     records_sha256,
     source_state,
+    verify_runtime_payload,
 )
 
 METADATA = {PurePosixPath(path.as_posix()) for path in METADATA_PATHS}
@@ -243,6 +244,7 @@ def verify(
     if toolchain.get("artifact_manifest_sha256") != sha256(artifact_path):
         raise SystemExit("toolchain manifest does not bind artifact manifest")
 
+    verify_runtime_payload(entries, source_root, head)
     print(
         "verified install boundary: "
         f"files={len(actual)} host={toolchain['host_os']}/{toolchain['host_arch']} "

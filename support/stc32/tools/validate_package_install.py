@@ -19,6 +19,7 @@ from pathlib import Path, PurePosixPath
 
 from verify_release_assets import (
     PLATFORMS,
+    SOURCE_ROOT,
     digest,
     load_object,
     read_archive,
@@ -32,6 +33,7 @@ EXAMPLE = Path(__file__).resolve().parents[1] / "tests/package/mt5d_smoke.c"
 EPHEMERAL_SUFFIXES = {".log", ".tmp", ".temp", ".pyc", ".pyo"}
 EPHEMERAL_PARTS = {"__pycache__", ".pytest_cache"}
 BUILD_METADATA_SUFFIXES = {".la"}
+VERSION_PLATFORM_MARKERS = {"macos-arm64": "Mac OS X arm64"}
 
 
 def normalized_machine(value: str) -> str:
@@ -199,9 +201,19 @@ def first_version_line(output: str, marker: str | None = None) -> str:
     return lines[0]
 
 
+def verify_compiler_platform_marker(version: str, platform: str) -> None:
+    expected = VERSION_PLATFORM_MARKERS.get(platform)
+    if expected and expected not in version:
+        raise SystemExit(
+            f"unpacked compiler version does not identify {platform}: "
+            f"expected {expected!r}"
+        )
+
+
 def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
-             native_compiler: str, forbidden: list[str], output: Path) -> dict:
-    verify_platform(asset_dir, tag, source_commit, platform)
+             native_compiler: str, forbidden: list[str], output: Path,
+             source_root: Path = SOURCE_ROOT) -> dict:
+    verify_platform(asset_dir, tag, source_commit, platform, source_root)
     stem = f"openstc32-toolchain-{tag}-{platform}"
     extension = PLATFORMS[platform][2]
     package = asset_dir / f"{stem}{extension}"
@@ -245,6 +257,7 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
         commands.append(record)
         compiler_version = first_version_line(
             version_result.stdout + "\n" + version_result.stderr, "SDCC :")
+        verify_compiler_platform_marker(compiler_version, platform)
         if compiler_version != toolchain.get("sdcc_version"):
             raise SystemExit("unpacked compiler version does not match package manifest")
 
@@ -328,6 +341,8 @@ def main() -> None:
     parser.add_argument("asset_dir", type=Path)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--source-root", type=Path, default=SOURCE_ROOT,
+                        help="Git checkout containing the specified source commit")
     parser.add_argument("--platform", choices=sorted(PLATFORMS), required=True)
     parser.add_argument("--native-compiler", default="cc")
     parser.add_argument("--forbid-path", action="append", default=[])
@@ -341,7 +356,7 @@ def main() -> None:
     output = asset_dir / f"{stem}.validation.json"
     validate(
         asset_dir, args.tag, args.source_commit, args.platform,
-        args.native_compiler, args.forbid_path, output)
+        args.native_compiler, args.forbid_path, output, args.source_root.resolve())
 
 
 if __name__ == "__main__":

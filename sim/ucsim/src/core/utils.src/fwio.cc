@@ -499,7 +499,7 @@ cl_io::prepare_terminal()
 
 
 int
-mk_srv_socket(int port)
+mk_srv_socket(int port, unsigned long address)
 {
   struct sockaddr_in name;
 
@@ -515,7 +515,7 @@ mk_srv_socket(int port)
 
   name.sin_family     = AF_INET;
   name.sin_port       = htons(port);
-  name.sin_addr.s_addr= htonl(INADDR_ANY);
+  name.sin_addr.s_addr= htonl(address);
   if (SOCKET_ERROR == bind(sock, (struct sockaddr *)&name, sizeof(name)))
     {
       /*wchar_t*/LPWSTR s = NULL;
@@ -528,7 +528,14 @@ mk_srv_socket(int port)
 		     (LPWSTR)&s, 0, NULL);
       fprintf(stderr, "bind of port %d: %d %S\n", port, e, s);
       LocalFree(s);
+      closesocket(sock);
       return -1/*INVALID_SOCKET*/;
+    }
+  if (SOCKET_ERROR == listen(sock, 50) && address)
+    {
+      fprintf(stderr, "listen on port %d: %d\n", port, WSAGetLastError());
+      closesocket(sock);
+      return -1;
     }
 
   //printf("socket=%d\n", sock);
@@ -575,12 +582,13 @@ cp_io(/*FILE *f*/int file_id, const char *mode)
 }
 
 class cl_f *
-mk_srv(int server_port)
+mk_srv(int server_port, unsigned long address)
 {
   class cl_io *io;
 
   //printf("mk_srv(%d)\n", server_port);
   io= new cl_io(server_port);
+  io->server_address= address;
   io->init();
   io->type= F_LISTENER;
   return io;

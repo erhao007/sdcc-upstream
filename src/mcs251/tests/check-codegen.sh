@@ -192,12 +192,10 @@ awk '
 
 grep -Eq '^[[:space:]]*ecall[[:space:]]+_mcs251_callee$' \
     "$test_dir/call-24bit.asm"
-# Tail-call optimisation (ejmp for _Noreturn callees) was disabled in
-# 640a233 because the global optimizeReturn flag made it unsafe for
-# callers with stack frames (ejmp skips the dec-spx epilogue).  The
-# current backend always uses ecall for _Noreturn functions; the
-# noreturn-with-stack-argument guard below confirms that case is also
-# ecall, not ejmp.
+# Generic peephole conversion remains disabled because it cannot see a
+# caller's frame requirements.  These _Noreturn declarations currently
+# stay on the ECALL path, and the stack-argument case remains a negative
+# guard against an unproved tail jump.
 grep -Eq '^[[:space:]]*ecall[[:space:]]+_mcs251_stop$' \
     "$test_dir/call-24bit.asm"
 grep -Eq '^[[:space:]]*ecall[[:space:]]+_mcs251_stop_with_stack_argument$' \
@@ -213,7 +211,7 @@ grep -Eq '^[[:space:]]*eret$' "$test_dir/call-24bit.asm"
 grep -Eq '^[[:space:]]*\.byte[[:space:]]+\(_mcs251_callee[[:space:]]*>>[[:space:]]*16\),[[:space:]]*\(_mcs251_callee[[:space:]]*>>[[:space:]]*8\),[[:space:]]*_mcs251_callee$' \
     "$test_dir/call-24bit.asm"
 
-sed -n '/^_mcs251_forward_four_bytes:/,/^[[:space:]]*\.area[[:space:]]/p' \
+sed -n '/^_mcs251_forward_four_bytes:/,/^_mcs251_caller:/p' \
     "$test_dir/call-24bit-large.asm" > "$test_dir/forward-four-bytes.asm"
 grep -Eq '^[[:space:]]*mov[[:space:]]+dpl,[[:space:]]*r7$' \
     "$test_dir/forward-four-bytes.asm"
@@ -223,10 +221,15 @@ grep -Eq '^[[:space:]]*mov[[:space:]]+b,[[:space:]]*r5$' \
     "$test_dir/forward-four-bytes.asm"
 grep -Eq '^[[:space:]]*mov[[:space:]]+a,[[:space:]]*r4$' \
     "$test_dir/forward-four-bytes.asm"
-# forward_four_bytes tail-calls two_argument_callee; the tail-call
-# optimisation was disabled (640a233) so this is now ecall+eret, not ejmp.
-grep -Eq '^[[:space:]]*ecall[[:space:]]+_mcs251_two_argument_callee$' \
+# The backend proves this exact CALL -> RETURN path is frame-free before it
+# emits EJMP.  The result materialization and ERET must both be absent.
+grep -Eq '^[[:space:]]*ejmp[[:space:]]+_mcs251_two_argument_callee$' \
     "$test_dir/forward-four-bytes.asm"
+if grep -Eq '^[[:space:]]*(ecall[[:space:]]+_mcs251_two_argument_callee|eret)[[:space:]]*$' \
+        "$test_dir/forward-four-bytes.asm"; then
+    echo "MCS251 proved tail call retained ECALL or ERET" >&2
+    exit 1
+fi
 
 if grep -Eq '^[[:space:]]*(lcall|ljmp)[[:space:]]+_mcs251_(callee|stop)$' \
     "$test_dir/call-24bit.asm"; then

@@ -15,3 +15,10 @@ main (void)
     for (;;)
         ;
 }
+
+void
+mcs251_debug_isr (void) __interrupt (3)
+{
+    volatile unsigned char local = 0x36;
+    mcs251_debug_marker = local;
+}

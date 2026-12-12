@@ -1379,6 +1379,72 @@ pushbigreturn (operand *result)
 /*-----------------------------------------------------------------*/
 /* genCall - generates a call statement                            */
 /*-----------------------------------------------------------------*/
+static iCode *
+mcs251DirectTailReturn (iCode *ic, bool somethingReturned)
+{
+  iCode *tailReturn = ic->next;
+  iCode *next;
+
+  if (!tailReturn || tailReturn->op != RETURN)
+    return NULL;
+  if (somethingReturned)
+    {
+      if (!IC_LEFT (tailReturn) ||
+          IC_RESULT (ic)->key != IC_LEFT (tailReturn)->key)
+        return NULL;
+    }
+  else if (IC_LEFT (tailReturn))
+    return NULL;
+
+  for (next = tailReturn->next; next && next->op == LABEL;
+       next = next->next)
+    ;
+
+  return next && next->op == ENDFUNCTION ? tailReturn : NULL;
+}
+
+static iCode *
+mcs251CanTailCall (iCode *ic, sym_link *calleeType, bool bigreturn,
+                   bool swapBanks, bool somethingReturned)
+{
+  symbol *callee;
+  asmop *returnAop;
+
+  if (options.peepReturn < 0 || !currFunc || bigreturn || swapBanks ||
+      ic->parmBytes ||
+      IFFUNC_ISISR (currFunc->type) ||
+      IFFUNC_ISREENT (currFunc->type) || options.stackAuto ||
+      IFFUNC_ISNAKED (currFunc->type) ||
+      IFFUNC_ISCRITICAL (currFunc->type) ||
+      IFFUNC_CALLEESAVES (currFunc->type) ||
+      currFunc->stack || currFunc->xstack ||
+      FUNC_HASSTACKPARM (currFunc->type))
+    return NULL;
+
+  /* CALL also accepts literal absolute targets.  They have no symbol name
+     for the longjmp exclusion below, so keep that uncommon form on ECALL. */
+  if (!IS_SYMOP (IC_LEFT (ic)))
+    return NULL;
+
+  callee = OP_SYMBOL (IC_LEFT (ic));
+  if (!callee || !strcmp (callee->name, "longjmp") ||
+      !strcmp (callee->rname, "_longjmp"))
+    return NULL;
+
+  if (somethingReturned)
+    {
+      if (IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))))
+        return NULL;
+
+      returnAop = aopRet (calleeType);
+      if (!returnAop ||
+          returnAop->size != getSize (operandType (IC_RESULT (ic))))
+        return NULL;
+    }
+
+  return mcs251DirectTailReturn (ic, somethingReturned);
+}
+
 static void
 genCall (iCode * ic)
 {
@@ -1397,7 +1463,18 @@ genCall (iCode * ic)
   etype = getSpec (dtype);
   const bool bigreturn = IS_STRUCT (dtype->next);
   const bool noreturn = SPEC_NORETURN (etype);
-  const char *call = noreturn ? "ejmp" : "ecall";
+  const bool somethingReturned =
+    ((IS_ITEMP (IC_RESULT (ic)) &&
+      !IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))) &&
+      (OP_SYMBOL (IC_RESULT (ic))->nRegs ||
+       OP_SYMBOL (IC_RESULT (ic))->accuse ||
+       OP_SYMBOL (IC_RESULT (ic))->spildir ||
+#ifndef MCS251_RALLOC2_DISABLE_CALL_RESULT_SPILL_MATERIALIZATION
+       OP_SYMBOL (IC_RESULT (ic))->isspilt || IS_BIT (etype)))
+#else
+       IS_BIT (etype)))
+#endif
+     || IS_TRUE_SYMOP (IC_RESULT (ic)));
 
   /* if send set is not empty then assign */
   if (_G.sendSet)
@@ -1423,8 +1500,17 @@ genCall (iCode * ic)
       swapBanks = TRUE;
     }
 
+  iCode *tailReturn = !noreturn ?
+    mcs251CanTailCall (ic, dtype, bigreturn, swapBanks,
+                       somethingReturned) : NULL;
+  const bool tailCall = tailReturn != NULL;
+  const char *call = (noreturn || tailCall) ? "ejmp" : "ecall";
+
+  if (tailCall)
+    tailReturn->generated = 1;
+
   /* if caller saves & we have not saved then */
-  if (!ic->regsSaved && !noreturn)
+  if (!ic->regsSaved && !noreturn && !tailCall)
     saveRegisters (ic);
 
   // Pass pointer for storing return value
@@ -1450,7 +1536,7 @@ genCall (iCode * ic)
                              OP_SYMBOL (IC_LEFT (ic))->rname : OP_SYMBOL (IC_LEFT (ic))->name));
     }
 
-  if (noreturn)
+  if (noreturn || tailCall)
     return;
 
   // Adjust stack pointer for the hidden pointer parameter.
@@ -1476,18 +1562,7 @@ genCall (iCode * ic)
     }
 
   /* if we need assign a result value */
-  if (!assignResultGenerated &&
-       ((IS_ITEMP (IC_RESULT (ic)) &&
-         !IS_BIT (OP_SYM_ETYPE (IC_RESULT (ic))) &&
-          (OP_SYMBOL (IC_RESULT (ic))->nRegs ||
-           OP_SYMBOL (IC_RESULT (ic))->accuse ||
-           OP_SYMBOL (IC_RESULT (ic))->spildir ||
-#ifndef MCS251_RALLOC2_DISABLE_CALL_RESULT_SPILL_MATERIALIZATION
-           OP_SYMBOL (IC_RESULT (ic))->isspilt || IS_BIT (etype)))
-#else
-           IS_BIT (etype)))
-#endif
-         || IS_TRUE_SYMOP (IC_RESULT (ic))))
+  if (!assignResultGenerated && somethingReturned)
     {
       _G.accInUse++;
       aopOp (IC_RESULT (ic), ic, FALSE);
@@ -1776,6 +1851,23 @@ resultRemat (iCode * ic)
     }
 
   return 0;
+}
+
+/* Emit a linker-visible CDB row describing the number of live SPX bytes
+   above the current function's ECALL return frame.  The DAP adapter only
+   trusts these rows at their exact address; arbitrary mid-instruction stops
+   remain non-unwindable. */
+static unsigned long mcs251_frame_row_sequence;
+
+static void
+mcs251_emitFrameRow (unsigned int offset)
+{
+  char debugSym[INITIAL_INLINEASM];
+
+  SNPRINTF (debugSym, sizeof (debugSym), "U$%s$%04x$%08lx",
+            moduleName ? moduleName : "module", offset,
+            mcs251_frame_row_sequence++);
+  mcs251_emitDebuggerSymbol (debugSym);
 }
 
 /*-----------------------------------------------------------------*/
@@ -11069,145 +11161,35 @@ static void
 genJumpTab (iCode * ic)
 {
   operand *cond = IC_JTCOND (ic);
-  symbol *jtab, *jtablo, *jtabhi, *jtabext, *gtab;
-  unsigned int count;
-  const char *l;
+  symbol *table = newiTempLabel (NULL);
+  symbol *target;
 
   D (emitcode (";", "genJumpTab"));
 
-  count = elementsInSet (IC_JTLABELS (ic));
+  aopOp (cond, ic, FALSE);
+  MOVA (opGet (cond, 0, FALSE, FALSE));
+  freeAsmop (cond, NULL, ic, TRUE);
 
-  if ((count <= 7) ||
-      (count <= 16 && optimize.codeSpeed) ||
-      options.acall_ajmp)
-    {
-      /* MCS251 uses four-byte EJMP table entries. */
-      /* Peephole may not convert ljmp to sjmp or ret
-         labelIsReturnOnly & labelInRange must check
-         currPl->ic->op != JUMPTABLE */
-      aopOp (cond, ic, FALSE);
-      /* get the condition into accumulator */
-      l = opGet (cond, 0, FALSE, FALSE);
-      MOVA (l);
-      /* Scale the selector by the jump-table entry size. */
-      if ((AOP_TYPE (cond) == AOP_REG) || (IS_AOP_PREG (cond) && !AOP (cond)->paged && !IS_VOLATILE (operandType (cond))))
-        {
-          emitRestrictedAccumulatorOp ("add", l);
-          emitcode ("add", "a,acc");
-        }
-      else
-        {
-          MOVB ("#0x04");
-          emitcode ("mul", "ab");
-        }
-      freeAsmop (cond, NULL, ic, TRUE);
+  /* The selector is range-checked by the middle end. Up to 256 vectors
+     require a 10-bit displacement, so keep both bytes of MUL's B:A
+     result and add the relocated base before the indirect jump. */
+  emitcode ("mov", "b,#0x04");
+  emitcode ("mul", "ab");
+  emitcode ("mov", "dpl,a");
+  emitcode ("mov", "dph,b");
+  emitcode ("mov", "dpxl,#0");
+  emitcode ("mov", "dr28,dpx");
+  emitcode ("mov", "dptr,#!tlabel", labelKey2num (table->key));
+  emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (table->key));
+  emitcode ("add", "dr28,dpx");
+  emitcode ("ejmp", "@dr28");
+  _G.dptrCache.valid = false;
 
-      jtab = newiTempLabel (NULL);
-      /* The region semantics of JMP @A+DPTR are PROVISIONAL: the Intel
-         UM prose (FF:) and instruction table (DPXL) contradict each
-         other, the STC32G manual only pins the 16-bit modular add, and
-         this compiler cannot serve as independent normative evidence.
-         Region-0 tables are safe under every non-FF reading, so guard
-         the fast path on DPXL at run time; non-zero regions rebuild
-         the target and dispatch via EJMP @DRk.  CAVEAT: the rebuild
-         itself uses MOVC @A+DPTR, whose region behaviour carries the
-         same provisional status (Intel prose: FF: only; this model and
-         large-model CONST placement rely on the DPX region) — so the
-         guard makes the small-table dispatch independent of the JMP
-         high-byte question, NOT unconditionally safe in every region.
-         Revisit both after the FE:/FF: board verdict. */
-      gtab = newiTempLabel (NULL);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtab->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtab->key));
-      emitcode ("mov", "b,a");
-      emitcode ("mov", "a,dpxl");
-      emitcode ("jz", "!tlabel", labelKey2num (gtab->key));
-      /* slow path (region != 0): selector sits in B, DPX addresses the
-         4-byte EJMP entries.  R24-R27 are NOT individually addressable
-         as byte registers, so assemble the target through DPL/DPH/DPXL
-         and copy it with "mov dr28,dpx" — the same construction the
-         large-table path below uses.  NB: MOVC's region behaviour is
-         itself provisional in the same way as JMP @A+DPTR (the Intel
-         prose says MOVC reads FF:, while this model and the large-model
-         CONST placement above 64 KiB rely on the DPX region); the
-         FE:/FF: board verdict covers both. */
-      emitcode ("mov", "a,b");
-      emitcode ("inc", "a");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 2 (hi) */
-      emitcode ("push", "acc");
-      emitcode ("mov", "a,b");
-      emitcode ("add", "a,#2");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 1 (mid) */
-      emitcode ("push", "acc");
-      emitcode ("mov", "a,b");
-      emitcode ("add", "a,#3");
-      emitcode ("movc", "a,@a+dptr");       /* target byte 0 (lo) */
-      emitcode ("mov", "dpl,a");             /* low byte */
-      emitcode ("pop", "acc");              /* mid */
-      emitcode ("mov", "dph,a");
-      emitcode ("pop", "acc");              /* hi */
-      emitcode ("mov", "dpxl,a");
-      emitcode ("mov", "dr28,dpx");
-      emitcode ("ejmp", "@dr28");
-      emitLabel (gtab);
-      emitcode ("mov", "a,b");           /* restore scaled selector */
-      emitcode ("jmp", "@a+dptr");
-      emitLabel (jtab);
-      /* now generate the jump labels */
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode ("ejmp", "!tlabel", labelKey2num (jtab->key));
-    }
-  else
-    {
-      /* Use one table for each byte of the 24-bit destination. */
-      jtablo = newiTempLabel (NULL);
-      jtabhi = newiTempLabel (NULL);
-      jtabext = newiTempLabel (NULL);
-
-      /* Keep the selector in B while DPX addresses the component tables. */
-      aopOp (cond, ic, FALSE);
-      l = opGet (cond, 0, FALSE, FALSE);
-      wassertl (!BINUSE, "B was in use");
-      MOVB (l);
-      l = "b";
-      freeAsmop (cond, NULL, ic, TRUE);
-
-      /* Reconstruct DPX and jump through an otherwise unallocated dword
-         register so ABI argument registers remain untouched. */
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtablo->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtablo->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitpush ("acc");
-
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtabhi->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtabhi->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitpush ("acc");
-
-      MOVA (l);
-      emitcode ("mov", "dptr,#!tlabel", labelKey2num (jtabext->key));
-      emitcode ("mov", "dpxl,#(!tlabel >> 16)", labelKey2num (jtabext->key));
-      emitcode ("movc", "a,@a+dptr");
-      emitcode ("mov", "dpxl,a");
-      emitpop ("dph");
-      emitpop ("dpl");
-      emitcode ("mov", "dr28,dpx");
-      emitcode ("ejmp", "@dr28");
-
-      emitLabel (jtablo);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel", labelKey2num (jtab->key));
-
-      emitLabel (jtabhi);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel>>8", labelKey2num (jtab->key));
-
-      emitLabel (jtabext);
-      for (jtab = setFirstItem (IC_JTLABELS (ic)); jtab; jtab = setNextItem (IC_JTLABELS (ic)))
-        emitcode (".db", "!tlabel>>16", labelKey2num (jtab->key));
-    }
+  /* Each vector is an actual four-byte EJMP, not an in-memory pointer.
+     Dispatching to an instruction needs no CODE read or region rule. */
+  emitLabel (table);
+  for (target = setFirstItem (IC_JTLABELS (ic)); target; target = setNextItem (IC_JTLABELS (ic)))
+    emitcode ("ejmp", "!tlabel", labelKey2num (target->key));
 }
 
 /* Copy a MCS251 value whose source and destination register tuples can be
@@ -11876,6 +11858,30 @@ mcs251_genCode (iCode * lic)
         {
           if (options.debug)
             {
+              if (!ic->inlined)
+                {
+                  if (ic->op == FUNCTION)
+                    {
+                      /* The function-entry source row precedes the
+                         prologue, so the ECALL return frame is still at
+                         the top of SPX. Interrupt entry uses a distinct
+                         four-byte frame and is not unwindable here. */
+                      if (currFunc && !IFFUNC_ISISR (currFunc->type))
+                        mcs251_emitFrameRow (0);
+                    }
+                  else if (currFunc && !IFFUNC_ISISR (currFunc->type) &&
+                           !options.useXstack &&
+                           !IFFUNC_ISNAKED (currFunc->type))
+                    {
+                      unsigned long offset =
+                        (unsigned long)currFunc->stack + currFunc->xstack +
+                        _G.stack.pushedregs + _G.stack.xpushedregs +
+                        _G.stack.pushed + _G.stack.xpushed;
+
+                      if (offset <= 0xfffd)
+                        mcs251_emitFrameRow ((unsigned int)offset);
+                    }
+                }
               debugFile->writeCLine (ic);
             }
           if (!options.noCcodeInAsm)
