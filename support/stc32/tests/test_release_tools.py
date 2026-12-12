@@ -136,7 +136,17 @@ class ReleaseToolTests(unittest.TestCase):
             check=True,
         )
         (self.source / "tracked.txt").write_text("source\n", encoding="utf-8")
-        subprocess.run(["git", "add", "tracked.txt"], cwd=self.source, check=True)
+        originals = self.source / "device/lib/mcs251"
+        self.installed_asm = self.prefix / "share/sdcc/lib/src/mcs251"
+        originals.mkdir(parents=True)
+        self.installed_asm.mkdir(parents=True)
+        for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
+                     "crtxclear.asm", "crtxinit.asm"):
+            data = f"; MCS-251 {name}\n".encode()
+            (originals / name).write_bytes(data)
+            (self.installed_asm / name).write_bytes(data)
+        subprocess.run(["git", "add", "tracked.txt", "device/lib/mcs251"],
+                       cwd=self.source, check=True)
         subprocess.run(
             ["git", "commit", "-q", "-m", "test source"],
             cwd=self.source,
@@ -563,6 +573,21 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertEqual(toolchain["built_at_utc"], "2026-01-01T00:00:00+00:00")
         self.assertEqual(artifacts["built_at_utc"], toolchain["built_at_utc"])
         self.assertEqual(count, len(artifacts["files"]))
+
+    def test_install_requires_original_mcs251_sources(self) -> None:
+        # A fresh manifest can faithfully describe an incomplete installation.
+        for path in sorted(self.installed_asm.glob("*.asm")):
+            original = path.read_bytes()
+            for replacement in (None, b"; same name, different port\n"):
+                with self.subTest(source=path.name, missing=replacement is None):
+                    if replacement is None:
+                        path.unlink()
+                    else:
+                        path.write_bytes(replacement)
+                    self._write_manifests()
+                    with self.assertRaisesRegex(SystemExit, "MCS-251 runtime source"):
+                        verify_install.verify(self.prefix, self.source)
+                    path.write_bytes(original)
 
     def test_install_rejects_extra_dirty_and_unsafe_paths(self) -> None:
         extra = self.prefix / "unlisted.bin"

@@ -218,6 +218,16 @@ def verify(
     if headers.get("files_sha256") != records_sha256(header_entries):
         raise SystemExit("header file-set digest mismatch")
 
+    # The MCS-51 directory contains same-named but different assembly files.
+    # Check the original MCS-251 sources even if the manifest is self-consistent.
+    for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
+                 "crtxclear.asm", "crtxinit.asm"):
+        source = source_root / "device/lib/mcs251" / name
+        installed = prefix / "share/sdcc/lib/src/mcs251" / name
+        if (not source.is_file() or not installed.is_file()
+                or installed.read_bytes() != source.read_bytes()):
+            raise SystemExit(f"missing or mismatched MCS-251 runtime source: {name}")
+
     head, state_sha256, source_dirty = source_state(source_root)
     if expected_host_os and toolchain["host_os"] != expected_host_os:
         raise SystemExit(
