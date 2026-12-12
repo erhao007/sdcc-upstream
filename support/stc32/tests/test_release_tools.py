@@ -882,12 +882,14 @@ class ReleaseToolTests(unittest.TestCase):
         )[0]
         self.assertIn("timeout-minutes: 360", windows_job)
         self.assertNotIn("gh release upload", workflow)
-        self.assertIn("refusing to mutate existing release", workflow)
         self.assertIn("validate_package_install.py", workflow)
         self.assertIn("--require-validation", workflow)
         self.assertIn("platform: linux-arm64", workflow)
         self.assertIn("runner: ubuntu-24.04-arm", workflow)
         publish_job = workflow.split("  publish-release:", 1)[1]
+        guard = "python3 support/stc32/tools/check_release_target.py"
+        self.assertLess(publish_job.index(guard), publish_job.index("gh release create"))
+        self.assertIn("--verify-tag", publish_job)
         self.assertIn("--platform linux-arm64", publish_job)
         for name in ("ci.yml", "platforms.yml"):
             branch_workflow = (REPOSITORY / ".github/workflows" / name).read_text(
