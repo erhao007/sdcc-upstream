@@ -811,7 +811,7 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn('for binary in "$dir"/*.exe "$dir"/*.dll',
                       windows_fixups)
         self.assertIn("windows-runtime-components.tsv", windows_fixups)
-        self.assertIn('/ucrt64/share/licenses/$license_name', windows_fixups)
+        self.assertIn('$GOOD_DLL_DIR/../share/licenses/$license_name', windows_fixups)
         self.assertIn('cp -a "$license_source"/. "$license_target/"',
                       windows_fixups)
         self.assertIn("mingw-w64-ucrt-x86_64-gcc-libs", windows_fixups)
