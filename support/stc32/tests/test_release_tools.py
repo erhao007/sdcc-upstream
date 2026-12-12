@@ -145,7 +145,11 @@ class ReleaseToolTests(unittest.TestCase):
             data = f"; MCS-251 {name}\n".encode()
             (originals / name).write_bytes(data)
             (self.installed_asm / name).write_bytes(data)
-        subprocess.run(["git", "add", "tracked.txt", "device/lib/mcs251"],
+        self.example = self.source / "support/stc32/tests/package/mt5d_smoke.c"
+        self.example.parent.mkdir(parents=True)
+        self.example_bytes = b"void main(void) { /* pinned fixture */ }\n"
+        self.example.write_bytes(self.example_bytes)
+        subprocess.run(["git", "add", "tracked.txt", "device/lib/mcs251", "support"],
                        cwd=self.source, check=True)
         subprocess.run(
             ["git", "commit", "-q", "-m", "test source"],
@@ -186,7 +190,7 @@ class ReleaseToolTests(unittest.TestCase):
         header.write_bytes(b"synthetic-device-header\n")
         self._write_manifests()
 
-    def _write_manifests(self) -> None:
+    def _write_manifests(self, **overrides) -> None:
         metadata_dir = self.prefix / "share" / "openstc32"
         metadata_dir.mkdir(parents=True, exist_ok=True)
         files = []
@@ -236,6 +240,7 @@ class ReleaseToolTests(unittest.TestCase):
             "compatibility": compatibility,
             "built_at_utc": "2026-01-01T00:00:00+00:00",
         }
+        identity.update(overrides)
         artifact = {
             "schema": install_identity.ARTIFACT_SCHEMA,
             **identity,
@@ -381,8 +386,7 @@ class ReleaseToolTests(unittest.TestCase):
             ],
             "example": {
                 "source": "support/stc32/tests/package/mt5d_smoke.c",
-                "source_sha256": sha256_bytes(
-                    validate_package_install.EXAMPLE.read_bytes()),
+                "source_sha256": sha256_bytes(self.example_bytes),
                 "output": "<work-dir>/mt5d_smoke.ihx",
                 "output_sha256": "2" * 64,
                 "code_start": 0xFF0000,
@@ -539,6 +543,72 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("unexpected clean-room compile command", failed.stderr)
 
+    def test_epoch_must_be_integer_commit_time(self) -> None:
+        self._run_packager()
+        path = next(self.output.glob("*.release.json"))
+        release = json.loads(path.read_bytes())
+        epoch = release.pop("source_date_epoch")
+        for value in (None, epoch + 1, float(epoch), str(epoch), True):
+            with self.subTest(epoch=value):
+                if value is not None:
+                    release["source_date_epoch"] = value
+                path.write_text(json.dumps(release), encoding="utf-8")
+                result = self._run_verifier()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("source_date_epoch", result.stderr)
+
+    def test_archive_requires_canonical_identity(self) -> None:
+        for field in ("target", "architecture", "chip", "source_state_sha256"):
+            with self.subTest(field=field):
+                if field == "source_state_sha256":
+                    self.state_sha256 = "0" * 64
+                    self._write_manifests()
+                else:
+                    self._write_manifests(**{field: "other"})
+                # An independent producer can write two matching wrong manifests.
+                self._package_without_install_check()
+                result = self._run_verifier()
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(field, result.stderr)
+
+    def test_validation_uses_archived_example_and_epoch(self) -> None:
+        self._run_packager()
+        path = self._write_validation()
+        self.example.write_bytes(b"void main(void) { /* changed */ }\n")
+        subprocess.run(["git", "commit", "-qm", "change smoke example", "--",
+                        "support/stc32/tests/package/mt5d_smoke.c"],
+                       env=dict(os.environ, GIT_COMMITTER_DATE="2001-01-01T00:00:00Z"),
+                       cwd=self.source, check=True)
+        result = self._run_verifier(require_validation=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        validation = json.loads(path.read_bytes())
+        for other in (self.example, STC32_ROOT / "tests/package/mt5d_smoke.c"):
+            with self.subTest(other=other):
+                validation["example"]["source_sha256"] = sha256_bytes(other.read_bytes())
+                path.write_text(json.dumps(validation), encoding="utf-8")
+                result = self._run_verifier(require_validation=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("invalid package example evidence", result.stderr)
+
+    def test_missing_committed_example_is_rejected(self) -> None:
+        self.example.unlink()
+        subprocess.run(["git", "commit", "-qm", "remove smoke example", "--",
+                        "support/stc32/tests/package/mt5d_smoke.c"],
+                       cwd=self.source, check=True)
+        self.head, self.state_sha256, _ = verify_install.source_state(self.source)
+        self._write_manifests()
+        self._run_packager()
+        with self.assertRaisesRegex(SystemExit, "mt5d_smoke.c"):
+            validate_package_install.validate(
+                self.output, "test-release", self.head, self.platform,
+                "cc", [], self.output / "unused.json", self.source)
+        # Even a receipt matching the verifier's local example must fail.
+        self.example_bytes = (STC32_ROOT / "tests/package/mt5d_smoke.c").read_bytes()
+        self._write_validation()
+        result = self._run_verifier(require_validation=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("mt5d_smoke.c", result.stderr)
+
     def test_package_smoke_ihex_parser_is_fail_closed(self) -> None:
         path = self.root / "sample.ihx"
         path.write_text(":0200000400FFFB\n:010000005AA5\n:00000001FF\n")
@@ -644,6 +714,14 @@ class ReleaseToolTests(unittest.TestCase):
                 with self.subTest(name=path.name, missing=data is None):
                     self._check_incomplete_runtime(path, data, "MCS-251 runtime source")
 
+    def _package_without_install_check(self) -> None:
+        argv = ["package_install.py", str(self.prefix), str(self.output),
+                "--tag", "test-release", "--platform", self.platform,
+                "--source-root", str(self.source)]
+        with mock.patch.object(sys, "argv", argv), mock.patch.object(
+                package_install, "verify"):
+            package_install.main()
+
     def _check_incomplete_runtime(self, path: Path, data: bytes | None,
                                   diagnostic: str) -> None:
         original = path.read_bytes()
@@ -654,12 +732,7 @@ class ReleaseToolTests(unittest.TestCase):
                 path.write_bytes(data)
             self._write_manifests()
             # Model an incomplete producer independently of the install gate.
-            argv = ["package_install.py", str(self.prefix), str(self.output),
-                    "--tag", "test-release", "--platform", self.platform,
-                    "--source-root", str(self.source)]
-            with mock.patch.object(sys, "argv", argv), mock.patch.object(
-                    package_install, "verify"):
-                package_install.main()
+            self._package_without_install_check()
             self._write_validation()
             result = self._run_verifier(require_validation=True)
             with self.subTest(gate="archive"):

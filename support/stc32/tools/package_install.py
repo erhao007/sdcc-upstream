@@ -128,19 +128,19 @@ def main() -> None:
     stem = f"openstc32-toolchain-{args.tag}-{args.platform}"
     extension = ".tar.gz" if package_format == "tar.gz" else ".zip"
     package = output_dir / f"{stem}{extension}"
-    epoch = source_epoch(source_root)
+    toolchain_source = prefix / "share/openstc32/toolchain.json"
+    toolchain = json.loads(toolchain_source.read_text(encoding="utf-8"))
+    epoch = source_epoch(source_root, toolchain["source_commit"])
     if package_format == "tar.gz":
         write_tar_gz(prefix, package, epoch)
     else:
         write_zip(prefix, package, epoch)
 
-    toolchain_source = prefix / "share/openstc32/toolchain.json"
     artifacts_source = prefix / "share/openstc32/toolchain-artifacts.json"
     toolchain_sidecar = output_dir / f"{stem}.toolchain.json"
     artifacts_sidecar = output_dir / f"{stem}.artifacts.json"
     shutil.copyfile(toolchain_source, toolchain_sidecar)
     shutil.copyfile(artifacts_source, artifacts_sidecar)
-    toolchain = json.loads(toolchain_source.read_text(encoding="utf-8"))
 
     release_metadata = {
         "schema": RELEASE_SCHEMA,

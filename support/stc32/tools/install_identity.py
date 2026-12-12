@@ -18,6 +18,7 @@ TOOLCHAIN_SCHEMA = "openstc32.toolchain.v2"
 ARTIFACT_SCHEMA = "openstc32.toolchain-artifacts.v2"
 RELEASE_SCHEMA = "openstc32.toolchain-release.v2"
 SOURCE_REPOSITORY = "erhao007/sdcc-upstream"
+TARGET_IDENTITY = {"target": "stc32", "architecture": "mcs251", "chip": "STC32G12K128"}
 ARTIFACT_MANIFEST = Path("share/openstc32/toolchain-artifacts.json")
 TOOLCHAIN_MANIFEST = Path("share/openstc32/toolchain.json")
 METADATA_PATHS = {ARTIFACT_MANIFEST, TOOLCHAIN_MANIFEST}
@@ -41,10 +42,24 @@ def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def source_epoch(source_root: Path) -> int:
-    return int(subprocess.check_output(
-        ["git", "show", "-s", "--format=%ct", "HEAD"], cwd=source_root, text=True,
-    ).strip())
+def source_epoch(source_root: Path, commit: str = "HEAD") -> int:
+    try:
+        return int(subprocess.check_output(
+            ["git", "--no-replace-objects", "show", "-s", "--format=%ct", commit],
+            cwd=source_root, stderr=subprocess.DEVNULL,
+        ).strip())
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        raise SystemExit(f"cannot read source commit time: {commit}") from exc
+
+
+def source_blob(source_root: Path, commit: str, path: str, label: str) -> bytes:
+    try:
+        return subprocess.check_output(
+            ["git", "--no-replace-objects", "cat-file", "blob", f"{commit}:{path}"],
+            cwd=source_root, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"cannot read {label}: {commit}:{path}") from exc
 
 
 def verify_runtime_payload(records: list[dict], source_root: Path, commit: str) -> None:
@@ -71,17 +86,17 @@ def verify_runtime_payload(records: list[dict], source_root: Path, commit: str) 
     for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
                  "crtxclear.asm", "crtxinit.asm"):
         source = f"device/lib/mcs251/{name}"
-        try:
-            original = subprocess.check_output(
-                [*git, "blob", f"{commit}:{source}"],
-                cwd=source_root, stderr=subprocess.DEVNULL,
-            )
-        except (OSError, subprocess.CalledProcessError) as exc:
-            raise SystemExit(f"cannot read MCS-251 runtime source: {commit}:{source}") from exc
+        original = source_blob(source_root, commit, source, "MCS-251 runtime source")
         installed = files.get(f"share/sdcc/lib/src/mcs251/{name}")
         if (not original or not installed
                 or installed["sha256"] != hashlib.sha256(original).hexdigest()):
             raise SystemExit(f"missing or mismatched MCS-251 runtime source: {name}")
+
+
+def source_state_sha256(commit: str, changes: bytes | bytearray = b"") -> str:
+    digest = hashlib.sha256(b"HEAD\0" + commit.encode("ascii") + b"\0DIFF\0")
+    digest.update(changes)
+    return digest.hexdigest()
 
 
 def source_state(source_root: Path) -> tuple[str, str, bool]:
@@ -99,10 +114,7 @@ def source_state(source_root: Path) -> tuple[str, str, bool]:
         raise SystemExit(f"cannot inspect source state at {source_root}") from exc
 
     names = sorted(name for name in untracked.split(b"\0") if name)
-    payload = bytearray(b"HEAD\0")
-    payload.extend(head)
-    payload.extend(b"\0DIFF\0")
-    payload.extend(diff)
+    payload = bytearray(diff)
     for name in names:
         path = source_root / os.fsdecode(name)
         if path.is_file():
@@ -117,11 +129,8 @@ def source_state(source_root: Path) -> tuple[str, str, bool]:
         payload.extend(name)
         payload.extend(len(content).to_bytes(8, "big"))
         payload.extend(content)
-    return (
-        head.decode("ascii"),
-        hashlib.sha256(payload).hexdigest(),
-        bool(diff or names),
-    )
+    commit = head.decode("ascii")
+    return commit, source_state_sha256(commit, payload), bool(diff or names)
 
 
 def host_binary(prefix: Path, name: str) -> Path:
@@ -241,13 +250,11 @@ def build_manifests(source_root: Path, prefix: Path, *,
             artifact_files.append(file_record(candidate, prefix))
 
     built_at = (
-        datetime.fromtimestamp(source_epoch(source_root), timezone.utc)
+        datetime.fromtimestamp(source_epoch(source_root, commit), timezone.utc)
         if source_timestamp else datetime.now(timezone.utc)
     )
     common = {
-        "target": "stc32",
-        "architecture": "mcs251",
-        "chip": "STC32G12K128",
+        **TARGET_IDENTITY,
         "host_os": platform.system(),
         "host_arch": platform.machine(),
         "sdcc_version": tools["compiler"]["version"],
