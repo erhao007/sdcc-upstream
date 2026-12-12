@@ -58,6 +58,11 @@ class ReleaseTargetTests(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "points to"):
             self.verify()
 
+    def test_tag_must_reference_a_commit(self):
+        self.git("tag", "-f", TAG, self.git("write-tree"))
+        with self.assertRaisesRegex(SystemExit, "does not name a commit"):
+            self.verify()
+
     def test_deleted_tag_and_same_named_branch(self):
         self.git("tag", "-d", TAG)
         self.git("branch", TAG)

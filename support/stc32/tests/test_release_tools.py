@@ -592,7 +592,14 @@ class ReleaseToolTests(unittest.TestCase):
 
     def test_missing_committed_example_is_rejected(self) -> None:
         self.example.unlink()
-        subprocess.run(["git", "commit", "-qm", "remove smoke example", "--",
+        self._check_invalid_example()
+
+    def test_empty_committed_example_is_rejected(self) -> None:
+        self.example.write_bytes(b"")
+        self._check_invalid_example()
+
+    def _check_invalid_example(self) -> None:
+        subprocess.run(["git", "commit", "-qm", "invalidate smoke example", "--",
                         "support/stc32/tests/package/mt5d_smoke.c"],
                        cwd=self.source, check=True)
         self.head, self.state_sha256, _ = verify_install.source_state(self.source)
