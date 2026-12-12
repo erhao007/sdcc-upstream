@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
@@ -44,6 +45,43 @@ def source_epoch(source_root: Path) -> int:
     return int(subprocess.check_output(
         ["git", "show", "-s", "--format=%ct", "HEAD"], cwd=source_root, text=True,
     ).strip())
+
+
+def verify_runtime_payload(records: list[dict], source_root: Path, commit: str) -> None:
+    """Check required files after each manifest entry has been verified against its bytes."""
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+        raise SystemExit(f"invalid MCS-251 source commit: {commit}")
+    git = ["git", "--no-replace-objects", "cat-file"]
+    try:
+        kind = subprocess.check_output(
+            [*git, "-t", commit], cwd=source_root, stderr=subprocess.DEVNULL)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"cannot read MCS-251 runtime source: {commit}") from exc
+    if kind.strip() != b"commit":
+        raise SystemExit(f"invalid MCS-251 source commit: {commit}")
+
+    files = {item["path"]: item for item in records}
+    for model in RUNTIME_MODELS:
+        library = f"share/sdcc/lib/{model}/mcs251.lib"
+        if library not in files or not files[library]["size"]:
+            raise SystemExit(f"missing or empty MCS-251 runtime library: {library}")
+
+    # A self-consistent archive can contain a same-named MCS-51 source.
+    # Use the requested revision, even when aggregating from another checkout.
+    for name in ("atomic_flag_clear.asm", "atomic_flag_test_and_set.asm",
+                 "crtxclear.asm", "crtxinit.asm"):
+        source = f"device/lib/mcs251/{name}"
+        try:
+            original = subprocess.check_output(
+                [*git, "blob", f"{commit}:{source}"],
+                cwd=source_root, stderr=subprocess.DEVNULL,
+            )
+        except (OSError, subprocess.CalledProcessError) as exc:
+            raise SystemExit(f"cannot read MCS-251 runtime source: {commit}:{source}") from exc
+        installed = files.get(f"share/sdcc/lib/src/mcs251/{name}")
+        if (not original or not installed
+                or installed["sha256"] != hashlib.sha256(original).hexdigest()):
+            raise SystemExit(f"missing or mismatched MCS-251 runtime source: {name}")
 
 
 def source_state(source_root: Path) -> tuple[str, str, bool]:

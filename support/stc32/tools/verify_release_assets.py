@@ -20,8 +20,10 @@ from install_identity import (
     TOOLCHAIN_SCHEMA,
     TOOL_COMMANDS,
     records_sha256,
+    verify_runtime_payload,
 )
 
+SOURCE_ROOT = Path(__file__).resolve().parents[3]
 TOKEN = re.compile(r"^[A-Za-z0-9._-]+$")
 PLATFORMS = {
     "linux-x86_64": ("Linux", "x86_64", ".tar.gz"),
@@ -118,7 +120,10 @@ def verify_record(record: object, members: dict[PurePosixPath, bytes],
     return relative
 
 
-def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str) -> None:
+def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
+                    source_root: Path = SOURCE_ROOT) -> None:
+    if not re.fullmatch(r"[0-9a-fA-F]{40}", commit):
+        raise SystemExit("source commit must be a full 40-character Git object ID")
     stem = f"openstc32-toolchain-{tag}-{platform}"
     host_os, host_arch, extension = PLATFORMS[platform]
     release_path = asset_dir / f"{stem}.release.json"
@@ -206,16 +211,16 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str) -> No
     source = toolchain.get("source")
     if not isinstance(source, dict) or set(source) != {"root", "upstream"}:
         raise SystemExit(f"invalid source identity: {platform}")
-    source_root = source.get("root")
+    root_identity = source.get("root")
     source_upstream = source.get("upstream")
-    if not isinstance(source_root, dict) or source_root != source_upstream:
+    if not isinstance(root_identity, dict) or root_identity != source_upstream:
         raise SystemExit(f"source root/upstream mismatch: {platform}")
     if (
-        set(source_root) != {"repository", "commit", "dirty", "state_sha256"}
-        or source_root.get("repository") != SOURCE_REPOSITORY
-        or source_root.get("commit") != commit
-        or source_root.get("dirty") is not False
-        or source_root.get("state_sha256") != toolchain.get("source_state_sha256")
+        set(root_identity) != {"repository", "commit", "dirty", "state_sha256"}
+        or root_identity.get("repository") != SOURCE_REPOSITORY
+        or root_identity.get("commit") != commit
+        or root_identity.get("dirty") is not False
+        or root_identity.get("state_sha256") != toolchain.get("source_state_sha256")
     ):
         raise SystemExit(f"invalid source checkout identity: {platform}")
 
@@ -264,6 +269,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str) -> No
         if entry.get("size") != len(data) or entry.get("sha256") != digest_bytes(data):
             raise SystemExit(f"packaged artifact mismatch: {platform}/{relative}")
 
+    verify_runtime_payload(entries, source_root, commit)
     tools = toolchain.get("tools")
     if not isinstance(tools, dict) or set(tools) != set(TOOL_COMMANDS):
         raise SystemExit(f"incomplete host-tool identity: {platform}")
@@ -425,6 +431,8 @@ def main() -> None:
     parser.add_argument("asset_dir", type=Path)
     parser.add_argument("--tag", required=True)
     parser.add_argument("--source-commit", required=True)
+    parser.add_argument("--source-root", type=Path, default=SOURCE_ROOT,
+                        help="Git checkout containing the specified source commit")
     parser.add_argument("--platform", action="append", choices=sorted(PLATFORMS), required=True)
     parser.add_argument("--require-validation", action="store_true")
     args = parser.parse_args()
@@ -436,7 +444,8 @@ def main() -> None:
     if len(set(requested)) != len(requested):
         raise SystemExit("duplicate platform request")
     for platform in requested:
-        verify_platform(args.asset_dir.resolve(), args.tag, args.source_commit, platform)
+        verify_platform(args.asset_dir.resolve(), args.tag, args.source_commit, platform,
+                        args.source_root.resolve())
         if args.require_validation:
             verify_validation(
                 args.asset_dir.resolve(), args.tag, args.source_commit, platform)
