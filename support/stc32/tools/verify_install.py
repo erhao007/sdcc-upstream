@@ -14,6 +14,7 @@ from install_identity import (
     METADATA_PATHS,
     RUNTIME_MODELS,
     SOURCE_REPOSITORY,
+    TARGET_IDENTITY,
     TOOLCHAIN_SCHEMA,
     TOOL_COMMANDS,
     records_sha256,
@@ -128,12 +129,7 @@ def verify(
             f"unlisted={missing[:5]} absent={extra[:5]}"
         )
 
-    expected_identity = {
-        "target": "stc32",
-        "architecture": "mcs251",
-        "chip": "STC32G12K128",
-    }
-    for key, expected in expected_identity.items():
+    for key, expected in TARGET_IDENTITY.items():
         if toolchain.get(key) != expected or artifact.get(key) != expected:
             raise SystemExit(f"manifest identity mismatch for {key}")
     pair_fields = (

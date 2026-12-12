@@ -17,9 +17,13 @@ from install_identity import (
     RELEASE_SCHEMA,
     RUNTIME_MODELS,
     SOURCE_REPOSITORY,
+    TARGET_IDENTITY,
     TOOLCHAIN_SCHEMA,
     TOOL_COMMANDS,
     records_sha256,
+    source_blob,
+    source_epoch,
+    source_state_sha256,
     verify_runtime_payload,
 )
 
@@ -36,9 +40,14 @@ METADATA_PATHS = {
     PurePosixPath("share/openstc32/toolchain-artifacts.json"),
 }
 VALIDATION_SCHEMA = "openstc32.package-validation.v1"
-MT5D_EXAMPLE = (
-    Path(__file__).resolve().parents[1] / "tests/package/mt5d_smoke.c"
-)
+MT5D_EXAMPLE = "support/stc32/tests/package/mt5d_smoke.c"
+
+
+def example_source(source_root: Path, commit: str) -> bytes:
+    data = source_blob(source_root, commit, MT5D_EXAMPLE, "package example")
+    if not data:
+        raise SystemExit(f"empty package example: {commit}:{MT5D_EXAMPLE}")
+    return data
 
 
 def digest_bytes(data: bytes) -> str:
@@ -198,6 +207,11 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
     for field in pair_fields:
         if toolchain.get(field) != artifacts.get(field):
             raise SystemExit(f"manifest pair mismatch: {platform}/{field}")
+    for field, expected_value in TARGET_IDENTITY.items():
+        if toolchain.get(field) != expected_value:
+            raise SystemExit(f"manifest identity mismatch: {platform}/{field}")
+    if toolchain.get("source_state_sha256") != source_state_sha256(commit):
+        raise SystemExit(f"invalid clean source_state_sha256: {platform}")
     if (
         toolchain.get("host_os") != host_os
         or toolchain.get("host_arch", "").lower() != host_arch.lower()
@@ -270,6 +284,9 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
             raise SystemExit(f"packaged artifact mismatch: {platform}/{relative}")
 
     verify_runtime_payload(entries, source_root, commit)
+    epoch = release.get("source_date_epoch")
+    if type(epoch) is not int or epoch != source_epoch(source_root, commit):
+        raise SystemExit(f"release metadata mismatch for {platform}/source_date_epoch")
     tools = toolchain.get("tools")
     if not isinstance(tools, dict) or set(tools) != set(TOOL_COMMANDS):
         raise SystemExit(f"incomplete host-tool identity: {platform}")
@@ -314,7 +331,8 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
     print(f"verified release assets: {platform} files={len(members)}")
 
 
-def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str) -> None:
+def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str,
+                      source_root: Path = SOURCE_ROOT) -> None:
     stem = f"openstc32-toolchain-{tag}-{platform}"
     validation_path = asset_dir / f"{stem}.validation.json"
     validation = load_object(validation_path)
@@ -413,10 +431,10 @@ def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str) -> 
         raise SystemExit(f"unexpected clean-room compile command: {platform}")
 
     example = validation.get("example")
-    example_sha256 = digest(MT5D_EXAMPLE)
+    example_sha256 = digest_bytes(example_source(source_root, commit))
     if (
         not isinstance(example, dict)
-        or example.get("source") != "support/stc32/tests/package/mt5d_smoke.c"
+        or example.get("source") != MT5D_EXAMPLE
         or example.get("source_sha256") != example_sha256
         or not re.fullmatch(r"[0-9a-f]{64}", str(example.get("output_sha256", "")))
         or example.get("output") != "<work-dir>/mt5d_smoke.ihx"
@@ -447,8 +465,8 @@ def main() -> None:
         verify_platform(args.asset_dir.resolve(), args.tag, args.source_commit, platform,
                         args.source_root.resolve())
         if args.require_validation:
-            verify_validation(
-                args.asset_dir.resolve(), args.tag, args.source_commit, platform)
+            verify_validation(args.asset_dir.resolve(), args.tag, args.source_commit,
+                              platform, args.source_root.resolve())
     expected_assets: set[str] = set()
     for platform in requested:
         stem = f"openstc32-toolchain-{args.tag}-{platform}"

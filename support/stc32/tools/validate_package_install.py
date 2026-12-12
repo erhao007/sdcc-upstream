@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
 import platform as host_platform
@@ -18,9 +17,12 @@ from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
 from verify_release_assets import (
+    MT5D_EXAMPLE,
     PLATFORMS,
     SOURCE_ROOT,
     digest,
+    digest_bytes,
+    example_source,
     load_object,
     read_archive,
     safe_name,
@@ -29,7 +31,6 @@ from verify_release_assets import (
 
 
 SCHEMA = "openstc32.package-validation.v1"
-EXAMPLE = Path(__file__).resolve().parents[1] / "tests/package/mt5d_smoke.c"
 EPHEMERAL_SUFFIXES = {".log", ".tmp", ".temp", ".pyc", ".pyo"}
 EPHEMERAL_PARTS = {"__pycache__", ".pytest_cache"}
 BUILD_METADATA_SUFFIXES = {".la"}
@@ -214,6 +215,7 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
              native_compiler: str, forbidden: list[str], output: Path,
              source_root: Path = SOURCE_ROOT) -> dict:
     verify_platform(asset_dir, tag, source_commit, platform, source_root)
+    example_bytes = example_source(source_root, source_commit)
     stem = f"openstc32-toolchain-{tag}-{platform}"
     extension = PLATFORMS[platform][2]
     package = asset_dir / f"{stem}{extension}"
@@ -271,8 +273,8 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
         commands.append(record)
         native_version = first_version_line(native_result.stdout + "\n" + native_result.stderr)
 
-        source = work / EXAMPLE.name
-        shutil.copyfile(EXAMPLE, source)
+        source = work / Path(MT5D_EXAMPLE).name
+        source.write_bytes(example_bytes)
         output_ihx = work / "mt5d_smoke.ihx"
         compile_argv = [
             str(compiler), "-mstc32", "--model-small",
@@ -320,8 +322,8 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
             },
             "commands": commands,
             "example": {
-                "source": EXAMPLE.relative_to(Path(__file__).resolve().parents[3]).as_posix(),
-                "source_sha256": hashlib.sha256(EXAMPLE.read_bytes()).hexdigest(),
+                "source": MT5D_EXAMPLE,
+                "source_sha256": digest_bytes(example_bytes),
                 "output": "<work-dir>/mt5d_smoke.ihx",
                 "output_sha256": digest(output_ihx),
                 "code_start": code_start,
