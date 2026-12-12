@@ -63,46 +63,78 @@ stage_dlls() {
 }
 
 stage_runtime_component() {
-    # $1: MSYS2 package, $2: license-directory name, remaining: DLL names.
-    local package="$1" license_name="$2"
-    shift 2
-    local dll included=() installed_name installed_version dll_csv
-    for dll in "$@"; do
-        [[ -f "$PREFIX/bin/$dll" ]] && included+=("$dll")
-    done
-    ((${#included[@]})) || return 0
-
-    read -r installed_name installed_version < <(pacman -Q "$package")
-    [[ "$installed_name" == "$package" && -n "$installed_version" ]] || {
+    local package="$1" license_name="${1#mingw-w64-ucrt-x86_64-}"
+    local installed installed_name installed_version dll_csv
+    local license_source license_target notice notices
+    shift
+    if ! installed=$(pacman -Q "$package") ||
+       ! read -r installed_name installed_version <<< "$installed" ||
+       [[ "$installed_name" != "$package" || -z "$installed_version" ]]; then
         echo "cannot resolve runtime package version: $package" >&2
         exit 1
-    }
-    license_source="/ucrt64/share/licenses/$license_name"
+    fi
+    license_source="$GOOD_DLL_DIR/../share/licenses/$license_name"
     [[ -d "$license_source" ]] || {
         echo "missing runtime license directory: $license_source" >&2
         exit 1
     }
+    case "$license_name" in
+        gcc-libs) notices=(COPYING3 COPYING.RUNTIME COPYING.LIB README) ;;
+        libgcc|libstdc++) notices=(COPYING3 COPYING.RUNTIME) ;;
+        libwinpthread) notices=(COPYING) ;;
+        libiconv) notices=(COPYING COPYING.LIB README libcharset/COPYING.LIB) ;;
+        zlib|zstd) notices=(LICENSE) ;;
+    esac
+    for notice in "${notices[@]}"; do
+        [[ -s "$license_source/$notice" ]] || {
+            echo "missing runtime notice: $license_source/$notice" >&2
+            exit 1
+        }
+    done
     license_target="$PREFIX/share/openstc32/licenses/msys2-ucrt64/$license_name"
     mkdir -p "$license_target"
     cp -a "$license_source"/. "$license_target/"
-    dll_csv=$(IFS=,; echo "${included[*]}")
+    dll_csv=$(IFS=,; echo "$*")
     printf '%s\t%s\t%s\t%s\n' \
         "$package" "$installed_version" "$license_name" "$dll_csv" \
         >> "$PREFIX/share/openstc32/windows-runtime-components.tsv"
 }
 
 stage_runtime_licenses() {
+    local dll owner legacy=()
     mkdir -p "$PREFIX/share/openstc32"
     printf 'package\tversion\tlicense_directory\tdlls\n' \
         > "$PREFIX/share/openstc32/windows-runtime-components.tsv"
-    stage_runtime_component mingw-w64-ucrt-x86_64-gcc-libs gcc-libs \
-        libgcc_s_seh-1.dll libstdc++-6.dll
-    stage_runtime_component mingw-w64-ucrt-x86_64-libwinpthread winpthreads \
-        libwinpthread-1.dll
-    stage_runtime_component mingw-w64-ucrt-x86_64-libiconv libiconv \
-        libiconv-2.dll
-    stage_runtime_component mingw-w64-ucrt-x86_64-zlib zlib zlib1.dll
-    stage_runtime_component mingw-w64-ucrt-x86_64-zstd zstd libzstd.dll
+    # GCC's DLLs used to share a package. Ask for the actual owner of each
+    # imported file so a compatibility package cannot mask a split install.
+    for dll in libgcc_s_seh-1.dll libstdc++-6.dll libwinpthread-1.dll \
+               libiconv-2.dll zlib1.dll libzstd.dll; do
+        [[ -f "$PREFIX/bin/$dll" ]] || continue
+        cmp -s "$GOOD_DLL_DIR/$dll" "$PREFIX/bin/$dll" || {
+            echo "runtime DLL mismatch: $dll" >&2
+            exit 1
+        }
+        owner=$(pacman -Qqo "$GOOD_DLL_DIR/$dll") || {
+            echo "cannot resolve runtime owner: $dll" >&2
+            exit 1
+        }
+        case "$dll:$owner" in
+            libgcc_s_seh-1.dll:mingw-w64-ucrt-x86_64-gcc-libs|\
+            libstdc++-6.dll:mingw-w64-ucrt-x86_64-gcc-libs)
+                legacy+=("$dll") ;;
+            libgcc_s_seh-1.dll:mingw-w64-ucrt-x86_64-libgcc|\
+            libstdc++-6.dll:mingw-w64-ucrt-x86_64-libstdc++|\
+            libwinpthread-1.dll:mingw-w64-ucrt-x86_64-libwinpthread|\
+            libiconv-2.dll:mingw-w64-ucrt-x86_64-libiconv|\
+            zlib1.dll:mingw-w64-ucrt-x86_64-zlib|\
+            libzstd.dll:mingw-w64-ucrt-x86_64-zstd)
+                stage_runtime_component "$owner" "$dll" ;;
+            *) echo "unexpected runtime owner: $dll: $owner" >&2; exit 1 ;;
+        esac
+    done
+    if ((${#legacy[@]})); then
+        stage_runtime_component mingw-w64-ucrt-x86_64-gcc-libs "${legacy[@]}"
+    fi
 }
 
 extensionless_copies() {
