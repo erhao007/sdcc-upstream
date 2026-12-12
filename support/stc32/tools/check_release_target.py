@@ -34,12 +34,15 @@ def check_target(repository: str, tag: str, commit: str, checkout: Path) -> None
     try:
         subprocess.run(["git", "fetch", "--no-tags", "origin", f"refs/tags/{tag}"],
                        cwd=checkout, check=True)
+        # UCRT64 can strip revision braces when Python invokes MSYS Git.
         actual = subprocess.run(
-            ["git", "rev-parse", "--verify", "FETCH_HEAD^{commit}"],
+            ["git", "rev-list", "--max-count=1", "FETCH_HEAD", "--"],
             cwd=checkout, check=True, stdout=subprocess.PIPE, text=True,
         ).stdout.strip()
     except (OSError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"cannot resolve remote release tag: {tag}") from exc
+    if not actual:
+        raise SystemExit(f"remote release tag {tag} does not name a commit")
     if actual != commit:
         raise SystemExit(f"remote release tag {tag} points to {actual}, expected {commit}")
 
