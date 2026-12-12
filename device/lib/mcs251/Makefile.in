@@ -74,6 +74,14 @@ $(MCS251_ASM_OBJ): %.rel: $(srcdir)/%.asm
 	test -f $*.mcs251.sym && mv $*.mcs251.sym $*.sym
 	rm -f $*.mcs251.asm
 
+# Install only the original port sources. The other objects come from
+# mcs51, and the generated *.mcs251.asm files contain build-specific options.
+.PHONY: install-sources
+install-sources:
+	test -n "$(srcdest)"
+	mkdir -p "$(srcdest)"
+	@INSTALL@ -m 644 $(addprefix $(srcdir)/,$(MCS251_ASM_OBJ:.rel=.asm)) "$(srcdest)"
+
 clean:
 	rm -f $(MCS51_GENERATED_ASM) *.rel *.sym *.lst *~ *.lib
 
