@@ -212,8 +212,8 @@ check-high-code-link: all
 
 check-cycle-model: all
 	$(PYTHON) $(srcdir)/tests/check-cycle-model.py \
-		--cycle-contract $(top_srcdir)/../isa/stc32g_cycles.yaml \
-		--isa-contract $(top_srcdir)/../isa/mcs251.yaml \
+		--cycle-contract "$(top_srcdir)/support/stc32/isa/stc32g_cycles.yaml" \
+		--isa-contract "$(top_srcdir)/support/stc32/isa/mcs251.yaml" \
 		--timing-table $(top_srcdir)/sim/ucsim/src/sims/s51.src/uc251timing.cc \
 		--s51 $(top_builddir)/sim/ucsim/src/sims/s51.src/ucsim_51
 

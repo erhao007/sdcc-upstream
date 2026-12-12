@@ -1,0 +1,3658 @@
+schema_version: 1
+contract_version: '1.0'
+status: approved
+roadmap_id: LT-2
+target: STC32G12K128
+architecture: mcs251
+mode: source
+profile:
+  id: stc32g12k128-source-wait0-v1
+  time_unit: SYSTEM_CLOCK
+  program_memory: internal
+  wtst: 0
+  ckcon_xdm: 0
+  unknown_policy: FAIL_CLOSED
+  activation: UC251_CYCLE_PROFILE=stc32g12k128-source-wait0-v1
+  default_simulator_behavior: LEGACY_FLAT_TICK_UNCHANGED
+  measurement_counter: stc32_sysclk
+  measurement_counter_access: NON_USER_TEST_RESET_ONLY
+  timer_irq_coupling: false
+runtime_rules:
+  conditional_value_order:
+  - not_taken
+  - taken
+  rel_zero_requires_explicit_branch_decision: true
+  sfr_dir8_range: 0x80-0xff
+  iram_dir8_range: 0x00-0x7f
+  prefix_accounting: A5/other prefixes are part of one canonical instruction and are never counted separately
+  unsupported_wait_configuration: FAIL_CLOSED
+  unknown_or_illegal_form: FAIL_CLOSED
+  measurement_interval_timer_mutation: INVALIDATES_COMPLETENESS
+source:
+  manual_url: https://www.stcmicro.com/datasheet/stc32g-cn.pdf
+  manual_pdf_sha256: db560abcb7339406959cf3c935ad969ae335353f6576af60bd65a236fecd1435
+  manual_detail_text_sha256: a70f07ddc03d6d0ab809c5e118a9773361fef6188784c6f82d8b0b705ae272ac
+  manual_pages: PDF 1625-1632; printed 1585-1592; A.2 detail tables
+  encoding_contract: isa/mcs251.yaml schema_version 1; unchanged by this contract
+  encoding_contract_sha256: 31c7a11fa12b34ac8d2f3e77c0bfd7bbcb8ccfacc2ba82ff2f9cd244a5608071
+entry_count: 269
+entries:
+- id: add_a_rn
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x2e'
+  length: 2
+  manual_detail_line: 46
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: add_a_dir8
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x25'
+  - '0x30'
+  length: 2
+  manual_detail_line: 64
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_a_at_ri
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x27'
+  length: 2
+  manual_detail_line: 78
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: add_a_imm8
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x24'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 92
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_rm_rm
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x2c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 106
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_wr_wr
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x2d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 124
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_dr_dr
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - DRkd
+  - DRks
+  source_bytes:
+  - '0x2f'
+  - '0x37'
+  length: 2
+  manual_detail_line: 138
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_rm_imm8
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x2e'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 152
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_wr_imm16
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x2e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 166
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_dr_imm16_zero
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - DRk
+  - '#0data16'
+  source_bytes:
+  - '0x2e'
+  - '0x38'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 184
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_rm_dir8
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x2e'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 198
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_wr_dir8
+  kind: parameterized
+  mnemonic: ADD
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x2e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 212
+  manual_source_clock: 1 (2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: add_rm_dir16
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x2e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 226
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_wr_dir16
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x2e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 244
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_rm_at_wr
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x2e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 258
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: add_rm_at_dr
+  kind: fixed
+  mnemonic: ADD
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x2e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 272
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_rm_rm
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x9c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 4057
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_wr_wr
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x9d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 4071
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_dr_dr
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - DRkd
+  - DRks
+  source_bytes:
+  - '0x9f'
+  - '0x37'
+  length: 2
+  manual_detail_line: 4085
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_rm_imm8
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x9e'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 4099
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_wr_imm16
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x9e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4117
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_dr_imm16_zero
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - DRk
+  - '#0data16'
+  source_bytes:
+  - '0x9e'
+  - '0x38'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4131
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_rm_dir8
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x9e'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4145
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_wr_dir8
+  kind: parameterized
+  mnemonic: SUB
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x9e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4159
+  manual_source_clock: 1(2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: sub_rm_dir16
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x9e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4177
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_wr_dir16
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x9e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4191
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_rm_at_wr
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x9e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4205
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sub_rm_at_dr
+  kind: fixed
+  mnemonic: SUB
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x9e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4223
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: addc_a_rn
+  kind: fixed
+  mnemonic: ADDC
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x3e'
+  length: 2
+  manual_detail_line: 302
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: addc_a_dir8
+  kind: fixed
+  mnemonic: ADDC
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x35'
+  - '0x30'
+  length: 2
+  manual_detail_line: 313
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: addc_a_at_ri
+  kind: fixed
+  mnemonic: ADDC
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x37'
+  length: 2
+  manual_detail_line: 324
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: addc_a_imm8
+  kind: fixed
+  mnemonic: ADDC
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x34'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 335
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: subb_a_rn
+  kind: fixed
+  mnemonic: SUBB
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x9e'
+  length: 2
+  manual_detail_line: 4247
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: subb_a_dir8
+  kind: fixed
+  mnemonic: SUBB
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x95'
+  - '0x30'
+  length: 2
+  manual_detail_line: 4261
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: subb_a_at_ri
+  kind: fixed
+  mnemonic: SUBB
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x97'
+  length: 2
+  manual_detail_line: 4279
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: subb_a_imm8
+  kind: fixed
+  mnemonic: SUBB
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x94'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 4293
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_rm_rm
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0xbc'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 881
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_wr_wr
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0xbd'
+  - '0x25'
+  length: 2
+  manual_detail_line: 899
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_dr_dr
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - DRkd
+  - DRks
+  source_bytes:
+  - '0xbf'
+  - '0x37'
+  length: 2
+  manual_detail_line: 913
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_rm_imm8
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0xbe'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 927
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_wr_imm16
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0xbe'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 941
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_dr_imm16_zero
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - DRk
+  - '#0data16'
+  source_bytes:
+  - '0xbe'
+  - '0x38'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 959
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_dr_imm16_one
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - DRk
+  - '#1data16'
+  source_bytes:
+  - '0xbe'
+  - '0x3c'
+  - '0xff'
+  - '0xfd'
+  length: 4
+  manual_detail_line: 973
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_rm_dir8
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0xbe'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 987
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_wr_dir8
+  kind: parameterized
+  mnemonic: CMP
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0xbe'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 1001
+  manual_source_clock: 1(2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: cmp_rm_dir16
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0xbe'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 1019
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_wr_dir16
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0xbe'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 1033
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_rm_at_wr
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0xbe'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 1047
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cmp_rm_at_dr
+  kind: fixed
+  mnemonic: CMP
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0xbe'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 1065
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_a
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - A
+  source_bytes:
+  - '0x04'
+  length: 1
+  manual_detail_line: 1555
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_rn
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - Rn
+  source_bytes:
+  - '0x0b'
+  - '0x50'
+  length: 2
+  manual_detail_line: 1573
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: inc_dir8
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - dir8
+  source_bytes:
+  - '0x05'
+  - '0x30'
+  length: 2
+  manual_detail_line: 1587
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_at_ri
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x07'
+  length: 2
+  manual_detail_line: 1601
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: inc_rm_short
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - Rm
+  - '#short'
+  source_bytes:
+  - '0x0b'
+  - '0xa1'
+  length: 2
+  manual_detail_line: 1629
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_wr_short
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - WRj
+  - '#short'
+  source_bytes:
+  - '0x0b'
+  - '0x25'
+  length: 2
+  manual_detail_line: 1643
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_dr_short
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - DRk
+  - '#short'
+  source_bytes:
+  - '0x0b'
+  - '0x3e'
+  length: 2
+  manual_detail_line: 1657
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: dec_a
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - A
+  source_bytes:
+  - '0x14'
+  length: 1
+  manual_detail_line: 1193
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: dec_rn
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - Rn
+  source_bytes:
+  - '0x1b'
+  - '0x50'
+  length: 2
+  manual_detail_line: 1207
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: dec_dir8
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - dir8
+  source_bytes:
+  - '0x15'
+  - '0x30'
+  length: 2
+  manual_detail_line: 1221
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: dec_at_ri
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x17'
+  length: 2
+  manual_detail_line: 1239
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: dec_rm_short
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - Rm
+  - '#short'
+  source_bytes:
+  - '0x1b'
+  - '0xa1'
+  length: 2
+  manual_detail_line: 1263
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: dec_wr_short
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - WRj
+  - '#short'
+  source_bytes:
+  - '0x1b'
+  - '0x25'
+  length: 2
+  manual_detail_line: 1277
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: dec_dr_short
+  kind: fixed
+  mnemonic: DEC
+  operands:
+  - DRk
+  - '#short'
+  source_bytes:
+  - '0x1b'
+  - '0x3e'
+  length: 2
+  manual_detail_line: 1295
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: inc_dptr
+  kind: fixed
+  mnemonic: INC
+  operands:
+  - DPTR
+  source_bytes:
+  - '0xa3'
+  length: 1
+  manual_detail_line: 1675
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mul_ab
+  kind: fixed
+  mnemonic: MUL
+  operands:
+  - AB
+  source_bytes:
+  - '0xa4'
+  length: 1
+  manual_detail_line: 3162
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mul_rm_rm
+  kind: fixed
+  mnemonic: MUL
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0xac'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 3177
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mul_wr_wr
+  kind: fixed
+  mnemonic: MUL
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0xad'
+  - '0x25'
+  length: 2
+  manual_detail_line: 3196
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: div_ab
+  kind: fixed
+  mnemonic: DIV
+  operands:
+  - AB
+  source_bytes:
+  - '0x84'
+  length: 1
+  manual_detail_line: 1309
+  manual_source_clock: '6'
+  base_system_clocks: 6
+- id: div_rm_rm
+  kind: fixed
+  mnemonic: DIV
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x8c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 1344
+  manual_source_clock: '6'
+  base_system_clocks: 6
+- id: div_wr_wr
+  kind: fixed
+  mnemonic: DIV
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x8d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 1361
+  manual_source_clock: '10'
+  base_system_clocks: 10
+- id: da_a
+  kind: fixed
+  mnemonic: DA
+  operands:
+  - A
+  source_bytes:
+  - '0xd4'
+  length: 1
+  manual_detail_line: 1150
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: orl_a_rn
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x4e'
+  length: 2
+  manual_detail_line: 3243
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: orl_a_dir8
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x45'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3261
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_a_at_ri
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x47'
+  length: 2
+  manual_detail_line: 3275
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: orl_a_imm8
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x44'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 3289
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_dir8_a
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - dir8
+  - A
+  source_bytes:
+  - '0x42'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3303
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_dir8_imm8
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - dir8
+  - '#data'
+  source_bytes:
+  - '0x43'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 3321
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_rm_rm
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x4c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 3335
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_wr_wr
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x4d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 3349
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_rm_imm8
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x4e'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 3363
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_wr_imm16
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x4e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 3381
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_rm_dir8
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x4e'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3395
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_wr_dir8
+  kind: parameterized
+  mnemonic: ORL
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x4e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3409
+  manual_source_clock: 1(2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: orl_rm_dir16
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x4e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 3423
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_wr_dir16
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x4e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 3441
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_rm_at_wr
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x4e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3455
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_rm_at_dr
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x4e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3469
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_a_rn
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x5e'
+  length: 2
+  manual_detail_line: 378
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: anl_a_dir8
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x55'
+  - '0x30'
+  length: 2
+  manual_detail_line: 392
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_a_at_ri
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x57'
+  length: 2
+  manual_detail_line: 410
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: anl_a_imm8
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x54'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 424
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_dir8_a
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - dir8
+  - A
+  source_bytes:
+  - '0x52'
+  - '0x30'
+  length: 2
+  manual_detail_line: 438
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_dir8_imm8
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - dir8
+  - '#data'
+  source_bytes:
+  - '0x53'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 452
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_rm_rm
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x5c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 470
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_wr_wr
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x5d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 484
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_rm_imm8
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x5e'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 498
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_wr_imm16
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x5e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 516
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_rm_dir8
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x5e'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 530
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_wr_dir8
+  kind: parameterized
+  mnemonic: ANL
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x5e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 544
+  manual_source_clock: 1 (2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: anl_rm_dir16
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x5e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 558
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_wr_dir16
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x5e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 576
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_rm_at_wr
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x5e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 590
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_rm_at_dr
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x5e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 604
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_a_rn
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0x6e'
+  length: 2
+  manual_detail_line: 4421
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: xrl_a_dir8
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0x65'
+  - '0x30'
+  length: 2
+  manual_detail_line: 4435
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_a_at_ri
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x67'
+  length: 2
+  manual_detail_line: 4453
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: xrl_a_imm8
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x64'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 4467
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_dir8_a
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - dir8
+  - A
+  source_bytes:
+  - '0x62'
+  - '0x30'
+  length: 2
+  manual_detail_line: 4481
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_dir8_imm8
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - dir8
+  - '#data'
+  source_bytes:
+  - '0x63'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 4495
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_rm_rm
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x6c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 4513
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_wr_wr
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x6d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 4527
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_rm_imm8
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x6e'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 4541
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_wr_imm16
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x6e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4555
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_rm_dir8
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x6e'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4573
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_wr_dir8
+  kind: parameterized
+  mnemonic: XRL
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x6e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4587
+  manual_source_clock: 1(2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: xrl_rm_dir16
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x6e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4601
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_wr_dir16
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x6e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 4615
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_rm_at_wr
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x6e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4633
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xrl_rm_at_dr
+  kind: fixed
+  mnemonic: XRL
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x6e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 4647
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: clr_a
+  kind: fixed
+  mnemonic: CLR
+  operands:
+  - A
+  source_bytes:
+  - '0xe4'
+  length: 1
+  manual_detail_line: 805
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cpl_a
+  kind: fixed
+  mnemonic: CPL
+  operands:
+  - A
+  source_bytes:
+  - '0xf4'
+  length: 1
+  manual_detail_line: 1079
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: rl_a
+  kind: fixed
+  mnemonic: RL
+  operands:
+  - A
+  source_bytes:
+  - '0x23'
+  length: 1
+  manual_detail_line: 3781
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: rlc_a
+  kind: fixed
+  mnemonic: RLC
+  operands:
+  - A
+  source_bytes:
+  - '0x33'
+  length: 1
+  manual_detail_line: 3798
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: rr_a
+  kind: fixed
+  mnemonic: RR
+  operands:
+  - A
+  source_bytes:
+  - '0x03'
+  length: 1
+  manual_detail_line: 3817
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: rrc_a
+  kind: fixed
+  mnemonic: RRC
+  operands:
+  - A
+  source_bytes:
+  - '0x13'
+  length: 1
+  manual_detail_line: 3838
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sra_rm
+  kind: fixed
+  mnemonic: SRA
+  operands:
+  - Rm
+  source_bytes:
+  - '0x0e'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3972
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sra_wr
+  kind: fixed
+  mnemonic: SRA
+  operands:
+  - WRj
+  source_bytes:
+  - '0x0e'
+  - '0x24'
+  length: 2
+  manual_detail_line: 3988
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: srl_rm
+  kind: fixed
+  mnemonic: SRL
+  operands:
+  - Rm
+  source_bytes:
+  - '0x1e'
+  - '0x30'
+  length: 2
+  manual_detail_line: 4013
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: srl_wr
+  kind: fixed
+  mnemonic: SRL
+  operands:
+  - WRj
+  source_bytes:
+  - '0x1e'
+  - '0x24'
+  length: 2
+  manual_detail_line: 4029
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sll_rm
+  kind: fixed
+  mnemonic: SLL
+  operands:
+  - Rm
+  source_bytes:
+  - '0x3e'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3931
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: sll_wr
+  kind: fixed
+  mnemonic: SLL
+  operands:
+  - WRj
+  source_bytes:
+  - '0x3e'
+  - '0x24'
+  length: 2
+  manual_detail_line: 3951
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: swap_a
+  kind: fixed
+  mnemonic: SWAP
+  operands:
+  - A
+  source_bytes:
+  - '0xc4'
+  length: 1
+  manual_detail_line: 4307
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_a_rn
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0xee'
+  length: 2
+  manual_detail_line: 2151
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_a_dir8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0xe5'
+  - '0x30'
+  length: 2
+  manual_detail_line: 2165
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_a_at_ri
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0xe7'
+  length: 2
+  manual_detail_line: 2184
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_a_imm8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - A
+  - '#data'
+  source_bytes:
+  - '0x74'
+  - '0x5a'
+  length: 2
+  manual_detail_line: 2198
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rn_a
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rn
+  - A
+  source_bytes:
+  - '0xa5'
+  - '0xfd'
+  length: 2
+  manual_detail_line: 2212
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_rn_dir8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rn
+  - dir8
+  source_bytes:
+  - '0x7e'
+  - '0x51'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2226
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rn_imm8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rn
+  - '#data'
+  source_bytes:
+  - '0x7e'
+  - '0x50'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 2244
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_a
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - A
+  source_bytes:
+  - '0xf5'
+  - '0x30'
+  length: 2
+  manual_detail_line: 2258
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_rn
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - Rn
+  source_bytes:
+  - '0x7a'
+  - '0x51'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2272
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_dir8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - dir8
+  source_bytes:
+  - '0x85'
+  - '0x31'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2286
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_at_ri
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0x87'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2304
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_dir8_imm8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - '#data'
+  source_bytes:
+  - '0x75'
+  - '0x30'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 2318
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_at_ri_a
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@Ri'
+  - A
+  source_bytes:
+  - '0xa5'
+  - '0xf7'
+  length: 2
+  manual_detail_line: 2332
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_at_ri_dir8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@Ri'
+  - dir8
+  source_bytes:
+  - '0xa5'
+  - '0xa7'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2350
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_at_ri_imm8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@Ri'
+  - '#data'
+  source_bytes:
+  - '0xa5'
+  - '0x77'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 2364
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: mov_dptr_imm16
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - DPTR
+  - '#data16'
+  source_bytes:
+  - '0x90'
+  - '0x12'
+  - '0x34'
+  length: 3
+  manual_detail_line: 2969
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rmd
+  - Rms
+  source_bytes:
+  - '0x7c'
+  - '0x3c'
+  length: 2
+  manual_detail_line: 2378
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRjd
+  - WRjs
+  source_bytes:
+  - '0x7d'
+  - '0x25'
+  length: 2
+  manual_detail_line: 2392
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dr_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - DRkd
+  - DRks
+  source_bytes:
+  - '0x7f'
+  - '0x37'
+  length: 2
+  manual_detail_line: 2410
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_imm8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - '#data'
+  source_bytes:
+  - '0x7e'
+  - '0xa0'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 2424
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_imm16
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRj
+  - '#data16'
+  source_bytes:
+  - '0x7e'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2438
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dr_imm16_zero
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - DRk
+  - '#0data16'
+  source_bytes:
+  - '0x7e'
+  - '0x38'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2452
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dr_imm16_one
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - DRk
+  - '#1data16'
+  source_bytes:
+  - '0x7e'
+  - '0x3c'
+  - '0xff'
+  - '0xfd'
+  length: 4
+  manual_detail_line: 2470
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dr_dir8
+  kind: parameterized
+  mnemonic: MOV
+  operands:
+  - DRk
+  - dir8
+  source_bytes:
+  - '0x7e'
+  - '0x3d'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2512
+  manual_source_clock: 1(4 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 4
+- id: mov_dr_dir16
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - DRk
+  - dir16
+  source_bytes:
+  - '0x7e'
+  - '0x3f'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2558
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_dir8
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - dir8
+  source_bytes:
+  - '0x7e'
+  - '0xa1'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2484
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_dir8
+  kind: parameterized
+  mnemonic: MOV
+  operands:
+  - WRj
+  - dir8
+  source_bytes:
+  - '0x7e'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2498
+  manual_source_clock: 1(2 for SFR)
+  data_condition: dir8_address
+  iram_system_clocks: 1
+  sfr_system_clocks: 2
+- id: mov_rm_dir16
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - dir16
+  source_bytes:
+  - '0x7e'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2530
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_dir16
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRj
+  - dir16
+  source_bytes:
+  - '0x7e'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2544
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_at_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - '@WRj'
+  source_bytes:
+  - '0x7e'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2572
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_at_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - '@DRk'
+  source_bytes:
+  - '0x7e'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2590
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_at_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRjd
+  - '@WRjs'
+  source_bytes:
+  - '0x0b'
+  - '0x58'
+  - '0x20'
+  length: 3
+  manual_detail_line: 2604
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_at_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRj
+  - '@DRk'
+  source_bytes:
+  - '0x0b'
+  - '0x4a'
+  - '0x20'
+  length: 3
+  manual_detail_line: 2618
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - Rm
+  source_bytes:
+  - '0x7a'
+  - '0xa1'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2632
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - WRj
+  source_bytes:
+  - '0x7a'
+  - '0x25'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2650
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir16_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir16
+  - Rm
+  source_bytes:
+  - '0x7a'
+  - '0x33'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2678
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir16_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir16
+  - WRj
+  source_bytes:
+  - '0x7a'
+  - '0x27'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2696
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_at_wr_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@WRj'
+  - Rm
+  source_bytes:
+  - '0x7a'
+  - '0x39'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2724
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_at_dr_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@DRk'
+  - Rm
+  source_bytes:
+  - '0x7a'
+  - '0x4b'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2738
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_at_wr_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@WRjd'
+  - WRjs
+  source_bytes:
+  - '0x1b'
+  - '0x38'
+  - '0x20'
+  length: 3
+  manual_detail_line: 2756
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_at_dr_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@DRk'
+  - WRj
+  source_bytes:
+  - '0x1b'
+  - '0x4a'
+  - '0x20'
+  length: 3
+  manual_detail_line: 2770
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir8_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir8
+  - DRk
+  source_bytes:
+  - '0x7a'
+  - '0x3d'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2664
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_dir16_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - dir16
+  - DRk
+  source_bytes:
+  - '0x7a'
+  - '0x3f'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2710
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_idx_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - '@WRj+dis16'
+  source_bytes:
+  - '0x09'
+  - '0xa3'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2784
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_idx_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRj
+  - '@WRj+dis16'
+  source_bytes:
+  - '0x49'
+  - '0x23'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2798
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_rm_idx_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - Rm
+  - '@DRk+dis24'
+  source_bytes:
+  - '0x29'
+  - '0xa4'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2816
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_wr_idx_dr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - WRj
+  - '@DRk+dis24'
+  source_bytes:
+  - '0x69'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2830
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_idx_wr_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@WRj+dis16'
+  - Rm
+  source_bytes:
+  - '0x19'
+  - '0xa3'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2844
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_idx_wr_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@WRj+dis16'
+  - WRj
+  source_bytes:
+  - '0x59'
+  - '0x23'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2858
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_idx_dr_rm
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@DRk+dis24'
+  - Rm
+  source_bytes:
+  - '0x39'
+  - '0xa4'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2876
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_idx_dr_wr
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - '@DRk+dis24'
+  - WRj
+  source_bytes:
+  - '0x79'
+  - '0x24'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 2890
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: movh_dr_imm16
+  kind: fixed
+  mnemonic: MOVH
+  operands:
+  - DRk(hi)
+  - '#data16'
+  source_bytes:
+  - '0x7a'
+  - '0x3c'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 3026
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: movs_wr_rm
+  kind: fixed
+  mnemonic: MOVS
+  operands:
+  - WRj
+  - Rm
+  source_bytes:
+  - '0x1a'
+  - '0x23'
+  length: 2
+  manual_detail_line: 3046
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: movz_wr_rm
+  kind: fixed
+  mnemonic: MOVZ
+  operands:
+  - WRj
+  - Rm
+  source_bytes:
+  - '0x0a'
+  - '0x23'
+  length: 2
+  manual_detail_line: 3131
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: movc_a_at_a_dptr
+  kind: fixed
+  mnemonic: MOVC
+  operands:
+  - A
+  - '@A+DPTR'
+  source_bytes:
+  - '0x93'
+  length: 1
+  manual_detail_line: 2998
+  manual_source_clock: '4'
+  base_system_clocks: 4
+- id: movc_a_at_a_pc
+  kind: fixed
+  mnemonic: MOVC
+  operands:
+  - A
+  - '@A+PC'
+  source_bytes:
+  - '0x83'
+  length: 1
+  manual_detail_line: 3012
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: movx_a_at_ri
+  kind: parameterized
+  mnemonic: MOVX
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xe3'
+  length: 1
+  manual_detail_line: 3071
+  manual_source_clock: 3*
+  base_system_clocks: 3
+  wait_adjustment: CKCON_XDM
+  profile_resolution: base_only_because_ckcon_is_zero
+- id: movx_a_at_dptr
+  kind: parameterized
+  mnemonic: MOVX
+  operands:
+  - A
+  - '@DPTR'
+  source_bytes:
+  - '0xe0'
+  length: 1
+  manual_detail_line: 3085
+  manual_source_clock: 3*
+  base_system_clocks: 3
+  wait_adjustment: CKCON_XDM
+  profile_resolution: base_only_because_ckcon_is_zero
+- id: movx_at_ri_a
+  kind: parameterized
+  mnemonic: MOVX
+  operands:
+  - '@Ri'
+  - A
+  source_bytes:
+  - '0xf3'
+  length: 1
+  manual_detail_line: 3103
+  manual_source_clock: 2*
+  base_system_clocks: 2
+  wait_adjustment: CKCON_XDM
+  profile_resolution: base_only_because_ckcon_is_zero
+- id: movx_at_dptr_a
+  kind: parameterized
+  mnemonic: MOVX
+  operands:
+  - '@DPTR'
+  - A
+  source_bytes:
+  - '0xf0'
+  length: 1
+  manual_detail_line: 3117
+  manual_source_clock: 2*
+  base_system_clocks: 2
+  wait_adjustment: CKCON_XDM
+  profile_resolution: base_only_because_ckcon_is_zero
+- id: xch_a_rn
+  kind: fixed
+  mnemonic: XCH
+  operands:
+  - A
+  - Rn
+  source_bytes:
+  - '0xa5'
+  - '0xcd'
+  length: 2
+  manual_detail_line: 4348
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: xch_a_dir8
+  kind: fixed
+  mnemonic: XCH
+  operands:
+  - A
+  - dir8
+  source_bytes:
+  - '0xc5'
+  - '0x30'
+  length: 2
+  manual_detail_line: 4362
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: xch_a_at_ri
+  kind: fixed
+  mnemonic: XCH
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0xc7'
+  length: 2
+  manual_detail_line: 4376
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: xchd_a_at_ri
+  kind: fixed
+  mnemonic: XCHD
+  operands:
+  - A
+  - '@Ri'
+  source_bytes:
+  - '0xa5'
+  - '0xd7'
+  length: 2
+  manual_detail_line: 4394
+  manual_source_clock: '2'
+  base_system_clocks: 2
+- id: push_dir8
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - dir8
+  source_bytes:
+  - '0xc0'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3625
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: push_imm8
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - '#data'
+  source_bytes:
+  - '0xca'
+  - '0x02'
+  - '0x5a'
+  length: 3
+  manual_detail_line: 3640
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: push_imm16
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - '#data16'
+  source_bytes:
+  - '0xca'
+  - '0x06'
+  - '0x12'
+  - '0x34'
+  length: 4
+  manual_detail_line: 3655
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: push_rm
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - Rm
+  source_bytes:
+  - '0xca'
+  - '0x38'
+  length: 2
+  manual_detail_line: 3676
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: push_wr
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - WRj
+  source_bytes:
+  - '0xca'
+  - '0x29'
+  length: 2
+  manual_detail_line: 3691
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: push_dr
+  kind: fixed
+  mnemonic: PUSH
+  operands:
+  - DRk
+  source_bytes:
+  - '0xca'
+  - '0x3b'
+  length: 2
+  manual_detail_line: 3707
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: pop_dir8
+  kind: fixed
+  mnemonic: POP
+  operands:
+  - dir8
+  source_bytes:
+  - '0xd0'
+  - '0x30'
+  length: 2
+  manual_detail_line: 3557
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: pop_rm
+  kind: fixed
+  mnemonic: POP
+  operands:
+  - Rm
+  source_bytes:
+  - '0xda'
+  - '0x38'
+  length: 2
+  manual_detail_line: 3572
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: pop_wr
+  kind: fixed
+  mnemonic: POP
+  operands:
+  - WRj
+  source_bytes:
+  - '0xda'
+  - '0x29'
+  length: 2
+  manual_detail_line: 3587
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: pop_dr
+  kind: fixed
+  mnemonic: POP
+  operands:
+  - DRk
+  source_bytes:
+  - '0xda'
+  - '0x3b'
+  length: 2
+  manual_detail_line: 3606
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: clr_cy
+  kind: fixed
+  mnemonic: CLR
+  operands:
+  - CY
+  source_bytes:
+  - '0xc3'
+  length: 1
+  manual_detail_line: 841
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: clr_bit51
+  kind: fixed
+  mnemonic: CLR
+  operands:
+  - bit51
+  source_bytes:
+  - '0xc2'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 821
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: clr_bit
+  kind: fixed
+  mnemonic: CLR
+  operands:
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0xc5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 857
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: setb_cy
+  kind: fixed
+  mnemonic: SETB
+  operands:
+  - CY
+  source_bytes:
+  - '0xd3'
+  length: 1
+  manual_detail_line: 3862
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: setb_bit51
+  kind: fixed
+  mnemonic: SETB
+  operands:
+  - bit51
+  source_bytes:
+  - '0xd2'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 3876
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: setb_bit
+  kind: fixed
+  mnemonic: SETB
+  operands:
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0xd5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3894
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cpl_cy
+  kind: fixed
+  mnemonic: CPL
+  operands:
+  - CY
+  source_bytes:
+  - '0xb3'
+  length: 1
+  manual_detail_line: 1118
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cpl_bit51
+  kind: fixed
+  mnemonic: CPL
+  operands:
+  - bit51
+  source_bytes:
+  - '0xb2'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 1096
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: cpl_bit
+  kind: fixed
+  mnemonic: CPL
+  operands:
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0xb5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 1134
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_cy_bit51
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - CY
+  - bit51
+  source_bytes:
+  - '0x82'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 624
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_cy_bit
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - CY
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0x85'
+  - '0x30'
+  length: 3
+  manual_detail_line: 656
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_cy_not_bit51
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - CY
+  - /bit51
+  source_bytes:
+  - '0xb0'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 642
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: anl_cy_not_bit
+  kind: fixed
+  mnemonic: ANL
+  operands:
+  - CY
+  - /bit
+  source_bytes:
+  - '0xa9'
+  - '0xf5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 670
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_cy_bit51
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - CY
+  - bit51
+  source_bytes:
+  - '0x72'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 3492
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_cy_bit
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - CY
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0x75'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3520
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_cy_not_bit51
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - CY
+  - /bit51
+  source_bytes:
+  - '0xa0'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 3506
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: orl_cy_not_bit
+  kind: fixed
+  mnemonic: ORL
+  operands:
+  - CY
+  - /bit
+  source_bytes:
+  - '0xa9'
+  - '0xe5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 3534
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_cy_bit51
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - CY
+  - bit51
+  source_bytes:
+  - '0xa2'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 2909
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_cy_bit
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - CY
+  - bit
+  source_bytes:
+  - '0xa9'
+  - '0xa5'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2927
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_bit51_cy
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - bit51
+  - CY
+  source_bytes:
+  - '0x92'
+  - '0x0f'
+  length: 2
+  manual_detail_line: 2941
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: mov_bit_cy
+  kind: fixed
+  mnemonic: MOV
+  operands:
+  - bit
+  - CY
+  source_bytes:
+  - '0xa9'
+  - '0x95'
+  - '0x30'
+  length: 3
+  manual_detail_line: 2955
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: acall_addr11
+  kind: fixed
+  mnemonic: ACALL
+  operands:
+  - addr11
+  source_bytes:
+  - '0xd1'
+  - '0x00'
+  length: 2
+  manual_detail_line: 11
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ecall_at_dr
+  kind: fixed
+  mnemonic: ECALL
+  operands:
+  - '@DRk'
+  source_bytes:
+  - '0x99'
+  - '0x48'
+  length: 2
+  manual_detail_line: 1457
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ecall_addr24
+  kind: fixed
+  mnemonic: ECALL
+  operands:
+  - addr24
+  source_bytes:
+  - '0x9a'
+  - '0x12'
+  - '0x34'
+  - '0x56'
+  length: 4
+  manual_detail_line: 1433
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: lcall_at_wr
+  kind: fixed
+  mnemonic: LCALL
+  operands:
+  - '@WRj'
+  source_bytes:
+  - '0x99'
+  - '0x24'
+  length: 2
+  manual_detail_line: 2093
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: lcall_addr16
+  kind: fixed
+  mnemonic: LCALL
+  operands:
+  - addr16
+  source_bytes:
+  - '0x12'
+  - '0x34'
+  - '0x56'
+  length: 3
+  manual_detail_line: 2075
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ret
+  kind: fixed
+  mnemonic: RET
+  operands:
+  - '-'
+  source_bytes:
+  - '0x22'
+  length: 1
+  manual_detail_line: 3727
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: eret
+  kind: fixed
+  mnemonic: ERET
+  operands:
+  - '-'
+  source_bytes:
+  - '0xaa'
+  length: 1
+  manual_detail_line: 1527
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: reti
+  kind: fixed
+  mnemonic: RETI
+  operands:
+  - '-'
+  source_bytes:
+  - '0x32'
+  length: 1
+  manual_detail_line: 3746
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ajmp_addr11
+  kind: fixed
+  mnemonic: AJMP
+  operands:
+  - addr11
+  source_bytes:
+  - '0xc1'
+  - '0x00'
+  length: 2
+  manual_detail_line: 350
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ejmp_addr24
+  kind: fixed
+  mnemonic: EJMP
+  operands:
+  - addr24
+  source_bytes:
+  - '0x8a'
+  - '0x12'
+  - '0x34'
+  - '0x56'
+  length: 4
+  manual_detail_line: 1482
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ejmp_at_dr
+  kind: fixed
+  mnemonic: EJMP
+  operands:
+  - '@DRk'
+  source_bytes:
+  - '0x89'
+  - '0x48'
+  length: 2
+  manual_detail_line: 1495
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ljmp_at_wr
+  kind: fixed
+  mnemonic: LJMP
+  operands:
+  - '@WRj'
+  source_bytes:
+  - '0x89'
+  - '0x24'
+  length: 2
+  manual_detail_line: 2133
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: ljmp_addr16
+  kind: fixed
+  mnemonic: LJMP
+  operands:
+  - addr16
+  source_bytes:
+  - '0x02'
+  - '0x34'
+  - '0x56'
+  length: 3
+  manual_detail_line: 2120
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: sjmp_rel
+  kind: fixed
+  mnemonic: SJMP
+  operands:
+  - rel
+  source_bytes:
+  - '0x80'
+  - '0x00'
+  length: 2
+  manual_detail_line: 3908
+  manual_source_clock: '3'
+  base_system_clocks: 3
+- id: jmp_at_a_dptr
+  kind: fixed
+  mnemonic: JMP
+  operands:
+  - '@A+DPTR'
+  source_bytes:
+  - '0x73'
+  length: 1
+  manual_detail_line: 1852
+  manual_source_clock: '4'
+  base_system_clocks: 4
+- id: jc_rel
+  kind: conditional
+  mnemonic: JC
+  operands:
+  - rel
+  source_bytes:
+  - '0x40'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1771
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jnc_rel
+  kind: conditional
+  mnemonic: JNC
+  operands:
+  - rel
+  source_bytes:
+  - '0x50'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1909
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jz_rel
+  kind: conditional
+  mnemonic: JZ
+  operands:
+  - rel
+  source_bytes:
+  - '0x60'
+  - '0x00'
+  length: 2
+  manual_detail_line: 2045
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jnz_rel
+  kind: conditional
+  mnemonic: JNZ
+  operands:
+  - rel
+  source_bytes:
+  - '0x70'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1945
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: je_rel
+  kind: conditional
+  mnemonic: JE
+  operands:
+  - rel
+  source_bytes:
+  - '0x68'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1794
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jne_rel
+  kind: conditional
+  mnemonic: JNE
+  operands:
+  - rel
+  source_bytes:
+  - '0x78'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1927
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jg_rel
+  kind: conditional
+  mnemonic: JG
+  operands:
+  - rel
+  source_bytes:
+  - '0x38'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1812
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jle_rel
+  kind: conditional
+  mnemonic: JLE
+  operands:
+  - rel
+  source_bytes:
+  - '0x28'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1830
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jsl_rel
+  kind: conditional
+  mnemonic: JSL
+  operands:
+  - rel
+  source_bytes:
+  - '0x48'
+  - '0x00'
+  length: 2
+  manual_detail_line: 2004
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jsle_rel
+  kind: conditional
+  mnemonic: JSLE
+  operands:
+  - rel
+  source_bytes:
+  - '0x08'
+  - '0x00'
+  length: 2
+  manual_detail_line: 2026
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jsg_rel
+  kind: conditional
+  mnemonic: JSG
+  operands:
+  - rel
+  source_bytes:
+  - '0x18'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1967
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jsge_rel
+  kind: conditional
+  mnemonic: JSGE
+  operands:
+  - rel
+  source_bytes:
+  - '0x58'
+  - '0x00'
+  length: 2
+  manual_detail_line: 1986
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jbc_bit51_rel
+  kind: conditional
+  mnemonic: JBC
+  operands:
+  - bit51
+  - rel
+  source_bytes:
+  - '0x10'
+  - '0x0f'
+  - '0x00'
+  length: 3
+  manual_detail_line: 1741
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jbc_bit_rel
+  kind: conditional
+  mnemonic: JBC
+  operands:
+  - bit
+  - rel
+  source_bytes:
+  - '0xa9'
+  - '0x15'
+  - '0x30'
+  - '0x00'
+  length: 4
+  manual_detail_line: 1756
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jb_bit51_rel
+  kind: conditional
+  mnemonic: JB
+  operands:
+  - bit51
+  - rel
+  source_bytes:
+  - '0x20'
+  - '0x0f'
+  - '0x00'
+  length: 3
+  manual_detail_line: 1699
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jb_bit_rel
+  kind: conditional
+  mnemonic: JB
+  operands:
+  - bit
+  - rel
+  source_bytes:
+  - '0xa9'
+  - '0x25'
+  - '0x30'
+  - '0x00'
+  length: 4
+  manual_detail_line: 1714
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jnb_bit51_rel
+  kind: conditional
+  mnemonic: JNB
+  operands:
+  - bit51
+  - rel
+  source_bytes:
+  - '0x30'
+  - '0x0f'
+  - '0x00'
+  length: 3
+  manual_detail_line: 1875
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: jnb_bit_rel
+  kind: conditional
+  mnemonic: JNB
+  operands:
+  - bit
+  - rel
+  source_bytes:
+  - '0xa9'
+  - '0x35'
+  - '0x30'
+  - '0x00'
+  length: 4
+  manual_detail_line: 1890
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: cjne_a_dir8_rel
+  kind: conditional
+  mnemonic: CJNE
+  operands:
+  - A
+  - dir8
+  - rel
+  source_bytes:
+  - '0xb5'
+  - '0x30'
+  - '0x00'
+  length: 3
+  manual_detail_line: 697
+  manual_source_clock: 2/3
+  not_taken_system_clocks: 2
+  taken_system_clocks: 3
+- id: cjne_a_imm8_rel
+  kind: conditional
+  mnemonic: CJNE
+  operands:
+  - A
+  - '#data'
+  - rel
+  source_bytes:
+  - '0xb4'
+  - '0x5a'
+  - '0x00'
+  length: 3
+  manual_detail_line: 723
+  manual_source_clock: 1/3
+  not_taken_system_clocks: 1
+  taken_system_clocks: 3
+- id: cjne_rn_imm8_rel
+  kind: conditional
+  mnemonic: CJNE
+  operands:
+  - Rn
+  - '#data'
+  - rel
+  source_bytes:
+  - '0xa5'
+  - '0xbe'
+  - '0x5a'
+  - '0x00'
+  length: 4
+  manual_detail_line: 749
+  manual_source_clock: 3/4
+  not_taken_system_clocks: 3
+  taken_system_clocks: 4
+- id: cjne_at_ri_imm8_rel
+  kind: conditional
+  mnemonic: CJNE
+  operands:
+  - '@Ri'
+  - '#data'
+  - rel
+  source_bytes:
+  - '0xa5'
+  - '0xb7'
+  - '0x5a'
+  - '0x00'
+  length: 4
+  manual_detail_line: 779
+  manual_source_clock: 3/4
+  not_taken_system_clocks: 3
+  taken_system_clocks: 4
+- id: djnz_rn_rel
+  kind: conditional
+  mnemonic: DJNZ
+  operands:
+  - Rn
+  - rel
+  source_bytes:
+  - '0xa5'
+  - '0xdd'
+  - '0x00'
+  length: 3
+  manual_detail_line: 1394
+  manual_source_clock: 3/4
+  not_taken_system_clocks: 3
+  taken_system_clocks: 4
+- id: djnz_dir8_rel
+  kind: conditional
+  mnemonic: DJNZ
+  operands:
+  - dir8
+  - rel
+  source_bytes:
+  - '0xd5'
+  - '0x30'
+  - '0x00'
+  length: 3
+  manual_detail_line: 1410
+  manual_source_clock: 2/3
+  not_taken_system_clocks: 2
+  taken_system_clocks: 3
+- id: trap
+  kind: fixed
+  mnemonic: TRAP
+  operands:
+  - '-'
+  source_bytes:
+  - '0xb9'
+  length: 1
+  manual_detail_line: 4325
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: nop
+  kind: fixed
+  mnemonic: NOP
+  operands:
+  - '-'
+  source_bytes:
+  - '0x00'
+  length: 1
+  manual_detail_line: 3219
+  manual_source_clock: '1'
+  base_system_clocks: 1
+- id: esc
+  kind: structural_prefix
+  mnemonic: ESC
+  operands:
+  - '-'
+  source_bytes:
+  - '0xa5'
+  length: 1
+  manual_detail_line: null
+  manual_source_clock: null
+  accounting: prefix_only
+  executable: false
