@@ -20,6 +20,7 @@ from install_identity import (
     records_sha256,
     same_json_value,
     source_state,
+    unique_json_object,
     verify_runtime_payload,
 )
 
@@ -32,8 +33,9 @@ def sha256(path: Path) -> str:
 
 def load_json(path: Path) -> dict:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        value = json.loads(path.read_text(encoding="utf-8"),
+                           object_pairs_hook=unique_json_object)
+    except (OSError, ValueError) as exc:
         raise SystemExit(f"cannot read JSON {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise SystemExit(f"expected JSON object: {path}")
@@ -208,6 +210,8 @@ def verify(
     header_paths = {
         verify_file_record(prefix, record, "header") for record in header_entries
     }
+    if len(header_paths) != len(header_entries):
+        raise SystemExit("duplicate header path in toolchain manifest")
     actual_headers = {
         PurePosixPath(path.relative_to(prefix).as_posix())
         for path in (prefix / headers["root"]).rglob("*") if path.is_file()

@@ -25,6 +25,7 @@ from install_identity import (
     source_blob,
     source_epoch,
     source_state_sha256,
+    unique_json_object,
     verify_runtime_payload,
 )
 
@@ -61,8 +62,9 @@ def digest(path: Path) -> str:
 
 def load_object(path: Path) -> dict:
     try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        value = json.loads(path.read_text(encoding="utf-8"),
+                           object_pairs_hook=unique_json_object)
+    except (OSError, ValueError) as exc:
         raise SystemExit(f"cannot read JSON {path}: {exc}") from exc
     if not isinstance(value, dict):
         raise SystemExit(f"expected JSON object: {path}")
@@ -178,9 +180,9 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
     toolchain_bytes = toolchain_path.read_bytes()
     artifacts_bytes = artifacts_path.read_bytes()
     try:
-        toolchain = json.loads(toolchain_bytes)
-        artifacts = json.loads(artifacts_bytes)
-    except json.JSONDecodeError as exc:
+        toolchain = json.loads(toolchain_bytes, object_pairs_hook=unique_json_object)
+        artifacts = json.loads(artifacts_bytes, object_pairs_hook=unique_json_object)
+    except ValueError as exc:
         raise SystemExit(f"invalid manifest JSON for {platform}: {exc}") from exc
     if not isinstance(toolchain, dict) or not isinstance(artifacts, dict):
         raise SystemExit(f"manifest is not an object: {platform}")
@@ -323,6 +325,8 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
     header_paths = {
         verify_record(record, members, "header") for record in header_entries
     }
+    if len(header_paths) != len(header_entries):
+        raise SystemExit(f"duplicate header path in toolchain manifest: {platform}")
     actual_headers = {
         path for path in members
         if path.parts[:4] == ("share", "sdcc", "include", "mcs251")
