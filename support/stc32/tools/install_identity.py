@@ -38,6 +38,16 @@ TOOL_COMMANDS = {
 }
 
 
+def unique_json_object(pairs: list[tuple[str, object]]) -> dict:
+    """Reject duplicate keys at any depth before comparing identity fields."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key!r}")
+        result[key] = value
+    return result
+
+
 def same_json_value(actual: object, expected: object) -> bool:
     """Compare manifest fields without accepting true for 1 or 0.0 for 0."""
     if isinstance(expected, (dict, list)):

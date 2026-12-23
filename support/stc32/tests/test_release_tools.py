@@ -558,6 +558,46 @@ class ReleaseToolTests(unittest.TestCase):
             data = data[part]
         data[key[-1]] = value
 
+    def test_duplicate_keys_in_install_manifests_and_archive(self) -> None:
+        tool = self.prefix / install_identity.TOOLCHAIN_MANIFEST
+        artifacts = self.prefix / install_identity.ARTIFACT_MANIFEST
+        for path in (tool, artifacts):
+            with self.subTest(file=path.name):
+                self._write_manifests()
+                text = path.read_text(encoding="utf-8")
+                self.assertEqual(text.count('"major": 1'), 1)
+                path.write_text(text.replace('"major": 1', '"major": 2, "major": 1'),
+                                encoding="utf-8")
+                if path == artifacts:
+                    data = json.loads(tool.read_bytes())
+                    data["artifact_manifest_sha256"] = sha256_bytes(path.read_bytes())
+                    tool.write_text(json.dumps(data), encoding="utf-8")
+                self._assert_install_and_archive_reject("duplicate JSON key")
+
+    def test_duplicate_headers_rejected_with_updated_digest(self) -> None:
+        path = self.prefix / install_identity.TOOLCHAIN_MANIFEST
+        data = json.loads(path.read_bytes())
+        headers = data["headers"]
+        headers["files"].append(dict(headers["files"][0]))
+        headers["files_sha256"] = install_identity.records_sha256(headers["files"])
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self._assert_install_and_archive_reject("duplicate header")
+
+    def test_ambiguous_release_and_receipt_are_rejected(self) -> None:
+        self._run_packager()
+        receipt = self._write_validation()
+        release = next(self.output.glob("*.release.json"))
+        self.assertEqual(self._run_verifier(require_validation=True).returncode, 0)
+        for path in (release, receipt):
+            with self.subTest(file=path.name):
+                original = path.read_bytes()
+                self.assertTrue(original.startswith(b"{"))
+                path.write_bytes(b'{"source_commit":"wrong",' + original[1:])
+                result = self._run_verifier(require_validation=True)
+                path.write_bytes(original)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("duplicate JSON key", result.stderr)
+
     def test_manifest_value_types_in_both_gates(self) -> None:
         path = self.prefix / install_identity.TOOLCHAIN_MANIFEST
         size = (self.prefix / "bin/sdcc").stat().st_size
