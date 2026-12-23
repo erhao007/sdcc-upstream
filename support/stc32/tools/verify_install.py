@@ -18,6 +18,7 @@ from install_identity import (
     TOOLCHAIN_SCHEMA,
     TOOL_COMMANDS,
     records_sha256,
+    same_json_value,
     source_state,
     verify_runtime_payload,
 )
@@ -65,7 +66,7 @@ def verify_file_record(prefix: Path, record: object, label: str) -> PurePosixPat
         raise SystemExit(f"missing or unsafe {label}: {relative}")
     data = path.read_bytes()
     if (
-        record.get("size") != len(data)
+        not same_json_value(record.get("size"), len(data))
         or record.get("sha256") != hashlib.sha256(data).hexdigest()
     ):
         raise SystemExit(f"{label} mismatch: {relative}")
@@ -105,7 +106,7 @@ def verify(
             raise SystemExit(f"missing or unsafe artifact: {relative}")
         data = path.read_bytes()
         if (
-            entry.get("size") != len(data)
+            not same_json_value(entry.get("size"), len(data))
             or entry.get("sha256") != hashlib.sha256(data).hexdigest()
         ):
             raise SystemExit(f"artifact mismatch: {relative}")
@@ -138,7 +139,7 @@ def verify(
         "source_state_sha256", "compatibility", "built_at_utc",
     )
     for key in pair_fields:
-        if toolchain.get(key) != artifact.get(key):
+        if not same_json_value(toolchain.get(key), artifact.get(key)):
             raise SystemExit(f"manifest pair mismatch for {key}")
 
     source = toolchain.get("source")
@@ -146,7 +147,8 @@ def verify(
         raise SystemExit("toolchain manifest has invalid source identity")
     source_identity_root = source.get("root")
     source_upstream = source.get("upstream")
-    if not isinstance(source_identity_root, dict) or source_identity_root != source_upstream:
+    if (not isinstance(source_identity_root, dict)
+            or not same_json_value(source_identity_root, source_upstream)):
         raise SystemExit("source root/upstream identity mismatch")
     expected_source_keys = {"repository", "commit", "dirty", "state_sha256"}
     if set(source_identity_root) != expected_source_keys:
@@ -155,7 +157,7 @@ def verify(
         raise SystemExit("unexpected source repository")
     if (
         source_identity_root.get("commit") != toolchain.get("source_commit")
-        or source_identity_root.get("dirty") != toolchain.get("source_dirty")
+        or source_identity_root.get("dirty") is not toolchain.get("source_dirty")
         or source_identity_root.get("state_sha256") != toolchain.get("source_state_sha256")
     ):
         raise SystemExit("source identity aliases diverge")
@@ -168,7 +170,7 @@ def verify(
             for values in RUNTIME_MODELS.values()
         ],
     }
-    if toolchain.get("compatibility") != expected_compatibility:
+    if not same_json_value(toolchain.get("compatibility"), expected_compatibility):
         raise SystemExit("incompatible ABI or memory-model manifest")
 
     tools = toolchain.get("tools")
@@ -194,7 +196,7 @@ def verify(
         expected_path = PurePosixPath(
             f"share/sdcc/lib/{model}/libsdcc.lib")
         if relative != expected_path or any(
-                record.get(key) != value for key, value in attributes.items()):
+                not same_json_value(record.get(key), value) for key, value in attributes.items()):
             raise SystemExit(f"runtime compatibility mismatch: {model}")
 
     headers = toolchain.get("headers")

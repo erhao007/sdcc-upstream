@@ -543,6 +543,93 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertNotEqual(failed.returncode, 0)
         self.assertIn("unexpected clean-room compile command", failed.stderr)
 
+    def _assert_install_and_archive_reject(self, diagnostic: str) -> None:
+        with self.subTest(gate="install"), self.assertRaisesRegex(SystemExit, diagnostic):
+            verify_install.verify(self.prefix, self.source)
+        self._package_without_install_check()
+        with self.subTest(gate="archive"):
+            result = self._run_verifier()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(diagnostic, result.stderr)
+
+    @staticmethod
+    def _replace_field(data, key, value):
+        for part in key[:-1]:
+            data = data[part]
+        data[key[-1]] = value
+
+    def test_manifest_value_types_in_both_gates(self) -> None:
+        path = self.prefix / install_identity.TOOLCHAIN_MANIFEST
+        size = (self.prefix / "bin/sdcc").stat().st_size
+        for key, value, diagnostic in (
+            (("compatibility", "abi", "major"), True, "incompatible ABI"),
+            (("compatibility", "abi", "minor"), 0.0, "incompatible ABI"),
+            (("compatibility", "memory_models", 0, "stack_auto"), 0, "incompatible ABI"),
+            (("source", "upstream", "dirty"), 0, "source root/upstream"),
+            (("runtimes", "mcs251-small", "stack_auto"), 0, "runtime compatibility mismatch"),
+            (("tools", "compiler", "size"), float(size), "compiler tool mismatch"),
+        ):
+            with self.subTest(key=key):
+                self._write_manifests()
+                data = json.loads(path.read_bytes())
+                self._replace_field(data, key, value)
+                if key[0] in ("compatibility", "source"):
+                    # Two identical malformed manifests must not validate one another.
+                    self._write_manifests(**{key[0]: data[key[0]]})
+                else:
+                    path.write_text(json.dumps(data), encoding="utf-8")
+                self._assert_install_and_archive_reject(diagnostic)
+
+    def test_artifact_types_checked_even_with_recomputed_digests(self) -> None:
+        path = self.prefix / install_identity.TOOLCHAIN_MANIFEST
+        sidecar = self.prefix / install_identity.ARTIFACT_MANIFEST
+        for diagnostic in ("manifest pair mismatch", "artifact mismatch"):
+            with self.subTest(diagnostic=diagnostic):
+                self._write_manifests()
+                tool = json.loads(path.read_bytes())
+                artifact = json.loads(sidecar.read_bytes())
+                if diagnostic == "manifest pair mismatch":
+                    artifact["compatibility"]["abi"]["major"] = True
+                else:
+                    entry = artifact["files"][0]
+                    entry["size"] = float(entry["size"])
+                    artifact["files_sha256"] = install_identity.records_sha256(artifact["files"])
+                sidecar.write_text(json.dumps(artifact), encoding="utf-8")
+                tool["artifact_manifest_sha256"] = sha256_bytes(sidecar.read_bytes())
+                path.write_text(json.dumps(tool), encoding="utf-8")
+                self._assert_install_and_archive_reject(diagnostic)
+
+    def test_typed_release_and_validation_sidecars(self) -> None:
+        self._run_packager()
+        release_path = next(self.output.glob("*.release.json"))
+        original = release_path.read_bytes()
+        release = json.loads(original)
+        release["compatibility"]["abi"]["major"] = True
+        release_path.write_text(json.dumps(release), encoding="utf-8")
+        with self.subTest(field="release ABI"):
+            result = self._run_verifier()
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("release compatibility mismatch", result.stderr)
+        release_path.write_bytes(original)
+
+        path = self._write_validation()
+        original = path.read_bytes()
+        accepted = self._run_verifier(require_validation=True)
+        self.assertEqual(accepted.returncode, 0, accepted.stderr)
+        for key, value, diagnostic in (
+            (("installed_compiler", "returncode"), False, "invalid installed compiler evidence"),
+            (("native_compiler", "returncode"), 0.0, "invalid native compiler evidence"),
+            (("commands", 2, "returncode"), False, "failed package command evidence"),
+            (("example", "code_start"), float(0xFF0000), "invalid package example evidence"),
+        ):
+            with self.subTest(key=key):
+                validation = json.loads(original)
+                self._replace_field(validation, key, value)
+                path.write_text(json.dumps(validation), encoding="utf-8")
+                result = self._run_verifier(require_validation=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic, result.stderr)
+
     def test_epoch_must_be_integer_commit_time(self) -> None:
         self._run_packager()
         path = next(self.output.glob("*.release.json"))
