@@ -38,6 +38,14 @@ TOOL_COMMANDS = {
 }
 
 
+def same_json_value(actual: object, expected: object) -> bool:
+    """Compare manifest fields without accepting true for 1 or 0.0 for 0."""
+    if isinstance(expected, (dict, list)):
+        # Small nested identity fields have typed leaves and unordered keys.
+        return json.dumps(actual, sort_keys=True) == json.dumps(expected, sort_keys=True)
+    return type(actual) is type(expected) and actual == expected
+
+
 def sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 

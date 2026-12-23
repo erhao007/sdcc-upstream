@@ -21,6 +21,7 @@ from install_identity import (
     TOOLCHAIN_SCHEMA,
     TOOL_COMMANDS,
     records_sha256,
+    same_json_value,
     source_blob,
     source_epoch,
     source_state_sha256,
@@ -124,7 +125,8 @@ def verify_record(record: object, members: dict[PurePosixPath, bytes],
     data = members.get(relative)
     if data is None:
         raise SystemExit(f"missing packaged {label}: {relative}")
-    if record.get("size") != len(data) or record.get("sha256") != digest_bytes(data):
+    if (not same_json_value(record.get("size"), len(data))
+            or record.get("sha256") != digest_bytes(data)):
         raise SystemExit(f"packaged {label} mismatch: {relative}")
     return relative
 
@@ -205,7 +207,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
         "built_at_utc",
     )
     for field in pair_fields:
-        if toolchain.get(field) != artifacts.get(field):
+        if not same_json_value(toolchain.get(field), artifacts.get(field)):
             raise SystemExit(f"manifest pair mismatch: {platform}/{field}")
     for field, expected_value in TARGET_IDENTITY.items():
         if toolchain.get(field) != expected_value:
@@ -219,7 +221,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
         raise SystemExit(f"manifest platform identity mismatch: {platform}")
     if release.get("source_state_sha256") != toolchain.get("source_state_sha256"):
         raise SystemExit(f"release source-state mismatch: {platform}")
-    if release.get("compatibility") != toolchain.get("compatibility"):
+    if not same_json_value(release.get("compatibility"), toolchain.get("compatibility")):
         raise SystemExit(f"release compatibility mismatch: {platform}")
 
     source = toolchain.get("source")
@@ -227,7 +229,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
         raise SystemExit(f"invalid source identity: {platform}")
     root_identity = source.get("root")
     source_upstream = source.get("upstream")
-    if not isinstance(root_identity, dict) or root_identity != source_upstream:
+    if not isinstance(root_identity, dict) or not same_json_value(root_identity, source_upstream):
         raise SystemExit(f"source root/upstream mismatch: {platform}")
     if (
         set(root_identity) != {"repository", "commit", "dirty", "state_sha256"}
@@ -246,7 +248,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
             for values in RUNTIME_MODELS.values()
         ],
     }
-    if toolchain.get("compatibility") != expected_compatibility:
+    if not same_json_value(toolchain.get("compatibility"), expected_compatibility):
         raise SystemExit(f"incompatible ABI or memory-model manifest: {platform}")
     if toolchain.get("artifact_manifest") != "share/openstc32/toolchain-artifacts.json":
         raise SystemExit(f"unexpected artifact manifest path: {platform}")
@@ -280,7 +282,8 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
     for entry in entries:
         relative = safe_name(entry["path"])
         data = members[relative]
-        if entry.get("size") != len(data) or entry.get("sha256") != digest_bytes(data):
+        if (not same_json_value(entry.get("size"), len(data))
+                or entry.get("sha256") != digest_bytes(data)):
             raise SystemExit(f"packaged artifact mismatch: {platform}/{relative}")
 
     verify_runtime_payload(entries, source_root, commit)
@@ -307,7 +310,7 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
         relative = verify_record(record, members, f"runtime {model}")
         if (
             relative != PurePosixPath(f"share/sdcc/lib/{model}/libsdcc.lib")
-            or any(record.get(key) != value for key, value in attributes.items())
+            or any(not same_json_value(record.get(key), value) for key, value in attributes.items())
         ):
             raise SystemExit(f"runtime compatibility mismatch: {platform}/{model}")
 
@@ -368,14 +371,14 @@ def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str,
     compiler_record = toolchain["tools"]["compiler"]
     if (
         not isinstance(native, dict)
-        or native.get("returncode") != 0
+        or not same_json_value(native.get("returncode"), 0)
         or not isinstance(native.get("version"), str)
         or not native["version"].strip()
     ):
         raise SystemExit(f"invalid native compiler evidence: {platform}")
     if (
         not isinstance(installed, dict)
-        or installed.get("returncode") != 0
+        or not same_json_value(installed.get("returncode"), 0)
         or installed.get("version") != toolchain.get("sdcc_version")
         or installed.get("sha256") != compiler_record.get("sha256")
     ):
@@ -395,7 +398,7 @@ def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str,
         raise SystemExit(f"invalid package command evidence: {platform}")
     for entry in commands:
         argv = entry.get("argv")
-        if entry.get("returncode") != 0 or not isinstance(argv, list) or not argv:
+        if not same_json_value(entry.get("returncode"), 0) or not isinstance(argv, list) or not argv:
             raise SystemExit(f"failed package command evidence: {platform}")
         for value in argv:
             if not isinstance(value, str) or not value:
@@ -438,7 +441,7 @@ def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str,
         or example.get("source_sha256") != example_sha256
         or not re.fullmatch(r"[0-9a-f]{64}", str(example.get("output_sha256", "")))
         or example.get("output") != "<work-dir>/mt5d_smoke.ihx"
-        or example.get("code_start") != 0xFF0000
+        or not same_json_value(example.get("code_start"), 0xFF0000)
     ):
         raise SystemExit(f"invalid package example evidence: {platform}")
     print(f"verified unpacked-package evidence: {platform}")
