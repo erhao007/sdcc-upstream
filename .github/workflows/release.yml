@@ -229,13 +229,35 @@ jobs:
             --platform linux-x86_64 \
             --platform macos-arm64 \
             --platform windows-x86_64 --require-validation
+          (cd dist && sha256sum -- *) > "$RUNNER_TEMP/stc32-assets.sha256"
       - name: Publish one complete GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          set -euo pipefail
           notes="Validated GitHub-hosted builds for Ubuntu 24.04 x86_64 and arm64, macOS 15 arm64, and Windows Server 2025 x86_64. Each package includes complete install manifests and a SHA-256 checksum. This is E5 build and regression evidence only; it does not claim STC32G12K128 real-board E4 acceptance."
+          index="$RUNNER_TEMP/stc32-assets.sha256"
+          receipt="$RUNNER_TEMP/stc32-draft.json"
+          marker="Staging $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT $(python3 -c 'import secrets; print(secrets.token_hex(16))')"
           python3 support/stc32/tools/check_release_target.py
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft --target "$GITHUB_SHA" \
             --title "OpenSTC32 toolchain $GITHUB_REF_NAME" \
-            --notes "$notes"
+            --notes "$marker"
+          # Never select a draft by tag alone or automatically resume a failed upload.
+          python3 support/stc32/tools/check_release_target.py \
+            --checksums "$index" --body "$marker" > "$receipt"
+          release_id="$(jq -er '.id' "$receipt")"
+          # A lost response may mean the release is already public. Never retry the write.
+          patch_status=0
+          gh api --method PATCH "repos/$GITHUB_REPOSITORY/releases/$release_id" \
+            --field draft=false --raw-field body="$notes" --silent || patch_status=$?
+          if ! python3 support/stc32/tools/check_release_target.py \
+              --checksums "$index" --body "$notes" --published "$receipt"; then
+            echo "::error::Release $release_id may be public. Inspect it before any retry."
+            exit 1
+          fi
+          if (( patch_status != 0 )); then
+            echo "::error::Release $release_id is public despite a failed PATCH response. Do not retry."
+            exit "$patch_status"
+          fi

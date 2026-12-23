@@ -451,6 +451,25 @@ def verify_validation(asset_dir: Path, tag: str, commit: str, platform: str,
     print(f"verified unpacked-package evidence: {platform}")
 
 
+def expected_asset_names(tag: str, platforms: list[str], require_validation: bool) -> set[str]:
+    expected_assets: set[str] = set()
+    for platform in platforms:
+        stem = f"openstc32-toolchain-{tag}-{platform}"
+        extension = PLATFORMS[platform][2]
+        expected_assets.update(
+            {
+                f"{stem}{extension}",
+                f"{stem}{extension}.sha256",
+                f"{stem}.toolchain.json",
+                f"{stem}.artifacts.json",
+                f"{stem}.release.json",
+            }
+        )
+        if require_validation:
+            expected_assets.add(f"{stem}.validation.json")
+    return expected_assets
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("asset_dir", type=Path)
@@ -474,21 +493,7 @@ def main() -> None:
         if args.require_validation:
             verify_validation(args.asset_dir.resolve(), args.tag, args.source_commit,
                               platform, args.source_root.resolve())
-    expected_assets: set[str] = set()
-    for platform in requested:
-        stem = f"openstc32-toolchain-{args.tag}-{platform}"
-        extension = PLATFORMS[platform][2]
-        expected_assets.update(
-            {
-                f"{stem}{extension}",
-                f"{stem}{extension}.sha256",
-                f"{stem}.toolchain.json",
-                f"{stem}.artifacts.json",
-                f"{stem}.release.json",
-            }
-        )
-        if args.require_validation:
-            expected_assets.add(f"{stem}.validation.json")
+    expected_assets = expected_asset_names(args.tag, requested, args.require_validation)
     asset_dir = args.asset_dir.resolve()
     actual_assets = {path.name for path in asset_dir.iterdir() if path.is_file()}
     if actual_assets != expected_assets:
