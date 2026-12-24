@@ -934,8 +934,10 @@ class ReleaseToolTests(unittest.TestCase):
         outside.mkdir()
         parent = prefix / "share"
         if os.name == "nt":
-            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(parent), str(outside)],
-                           check=True, stdout=subprocess.DEVNULL)
+            # UCRT64 pathlib can emit forward slashes, which mklink reads as switches.
+            paths = [str(p).replace("/", "\\") for p in (parent, outside)]
+            subprocess.run(["cmd.exe", "/d", "/c", "mklink", "/J", *paths],
+                           check=True, capture_output=True)
         else:
             parent.symlink_to(outside, target_is_directory=True)
         with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
