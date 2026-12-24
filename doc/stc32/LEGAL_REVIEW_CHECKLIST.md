@@ -21,8 +21,10 @@ before installing build dependencies or publishing a new release.
   the authoritative inherited license sources.
 - [x] Record the SDCC import baseline and a reproducible command for listing
   every changed path.
-- [x] Record that the four project-authored MCS-251 runtime assembly files
-  contain a GPL-2.0-or-later linking exception.
+- [x] Record the exception text in the four MCS-251 runtime assembly files.
+  The port at `c4ab4bd` matches those files in the comparison snapshot in
+  `THIRD_PARTY.yml`. Local commits `3e73fae` and `e344a28` changed
+  `crtxinit.asm`. The original checkout revision remains unconfirmed.
 - [x] Record that `stc32g12k128.h` states GPL-2.0-or-later but does not contain
   that linking exception.
 - [x] Preserve source provenance and third-party review status in
@@ -69,6 +71,17 @@ before installing build dependencies or publishing a new release.
 
 ## Binary release compliance
 
+The install driver stages the committed `COPYING`, `LICENSE`,
+`doc/README.txt`, `doc/stc32/THIRD_PARTY.yml` and
+`doc/stc32/SOURCE_PROVENANCE.json` under `share/openstc32/licenses/sdcc/`.
+`SOURCE.txt` there identifies the requested source revision. The install
+and archive checks compare these files and selected port inputs with that
+revision. Existing packages without these files require the historical
+validator for reproduction. Check source availability and completeness
+separately before any public release.
+
+- [ ] Review `stdatomic.h` and `mcs251/stc32g12k128.h` separately. Neither
+  contains the exception phrase checked in the four assembly sources.
 - [ ] Include the approved license texts, copyright notices, and a generated
   component/file BOM in every Linux, macOS, and Windows package.
 - [ ] Bind each binary package to its immutable source tag, complete install

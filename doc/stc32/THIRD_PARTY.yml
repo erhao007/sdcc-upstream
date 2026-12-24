@@ -8,6 +8,14 @@ components:
     modified: yes
     redistribution_decision: retain existing SDCC/mixed-license notices
     reviewer: pending upstream review for future contribution
+  - name: SDCC MCS-251 port (originally zevorn/sdcc-c251)
+    source_url: https://github.com/gevico/sdcc-c251
+    version_or_commit: historical checkout unconfirmed, comparison snapshot 912a589d4080c9cd5c5c1faf871c62dd5023580d
+    license: see COPYING, LICENSE, doc/README.txt and individual file notices
+    local_paths: assembler, linker, compiler backend, runtime, headers and build integration in adbac91 and c4ab4bd
+    modified: yes
+    redistribution_decision: preserve existing notices and review upstream and local changes separately
+    reviewer: pending qualified review of provenance and distribution scope
   - name: STC32 ISA reference data
     source_url: public Intel MCS-251 and STC32G documentation; see support/stc32/isa/mcs251.yaml
     version_or_commit: frozen with stc32-mt3-closed-20260829
