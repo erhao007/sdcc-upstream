@@ -278,6 +278,8 @@ if [[ "$(uname -s)" == MINGW* ]]; then
   bash "$SUPPORT_ROOT/scripts/windows-build-fixups.sh" post-install
 fi
 
+python3 "$SUPPORT_ROOT/tools/install_notices.py" --source-root "$ROOT" --prefix "$PREFIX"
+
 # Fail immediately on the installed bytes, including third-party DLLs. This
 # must precede the multi-hour regression lanes; package validation still runs
 # its independent check after archiving. The MSYS dependency root is forbidden

@@ -27,6 +27,7 @@ sys.path.insert(0, str(TOOLS))
 import package_install  # noqa: E402
 import check_install_hygiene  # noqa: E402
 import install_identity  # noqa: E402
+import install_notices  # noqa: E402
 import sanitize_generated_paths  # noqa: E402
 import validate_package_install  # noqa: E402
 import verify_install  # noqa: E402
@@ -149,7 +150,25 @@ class ReleaseToolTests(unittest.TestCase):
         self.example.parent.mkdir(parents=True)
         self.example_bytes = b"void main(void) { /* pinned fixture */ }\n"
         self.example.write_bytes(self.example_bytes)
-        subprocess.run(["git", "add", "tracked.txt", "device/lib/mcs251", "support"],
+        self.notices = self.prefix / "share/openstc32/licenses/sdcc"
+        self.notice_names = ("COPYING", "LICENSE", "doc/README.txt",
+                             "doc/stc32/THIRD_PARTY.yml", "doc/stc32/SOURCE_PROVENANCE.json")
+        for name in self.notice_names:
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(f"committed {name}\n".encode())
+        self.port_files = []
+        for name in ("include/asm/mcs251/features.h", "include/mcs251/stc32g12k128.h",
+                     "include/stdatomic.h", "lib/_bitbuiltins.c", "lib/_overflowbuiltins.c"):
+            source = self.source / "device" / name
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_bytes(f"original {name}\n".encode())
+            target = self.prefix / "share/sdcc" / name.replace("lib/", "lib/src/")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read_bytes())
+            self.port_files.append(target)
+        subprocess.run(["git", "add", "--", "tracked.txt", "device", "support",
+                        *self.notice_names],
                        cwd=self.source, check=True)
         subprocess.run(
             ["git", "commit", "-q", "-m", "test source"],
@@ -182,12 +201,8 @@ class ReleaseToolTests(unittest.TestCase):
             runtime.parent.mkdir(parents=True, exist_ok=True)
             runtime.write_bytes(f"synthetic-{model}\n".encode())
             (runtime.parent / "mcs251.lib").write_bytes(f"port-{model}\n".encode())
-        header = (
-            self.prefix / "share" / "sdcc" / "include" / "mcs251" /
-            "stc32g12k128.h"
-        )
-        header.parent.mkdir(parents=True, exist_ok=True)
-        header.write_bytes(b"synthetic-device-header\n")
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
+            install_notices.install_notices(self.source, self.prefix)
         self._write_manifests()
 
     def _write_manifests(self, **overrides) -> None:
@@ -266,9 +281,9 @@ class ReleaseToolTests(unittest.TestCase):
                 **attributes,
                 **install_identity.file_record(path, self.prefix),
             }
-        header_records = [install_identity.file_record(
-            self.prefix / "share" / "sdcc" / "include" / "mcs251" /
-            "stc32g12k128.h", self.prefix)]
+        header_dir = self.prefix / "share/sdcc/include/mcs251"
+        header_records = [install_identity.file_record(p, self.prefix)
+                          for p in sorted(header_dir.rglob("*")) if p.is_file()]
         toolchain = {
             "schema": install_identity.TOOLCHAIN_SCHEMA,
             **identity,
@@ -730,6 +745,9 @@ class ReleaseToolTests(unittest.TestCase):
                         "support/stc32/tests/package/mt5d_smoke.c"],
                        cwd=self.source, check=True)
         self.head, self.state_sha256, _ = verify_install.source_state(self.source)
+        source_note = self.notices / "SOURCE.txt"
+        payload = install_identity.notice_payload(self.source, self.head)
+        source_note.write_bytes(payload[source_note.relative_to(self.prefix).as_posix()])
         self._write_manifests()
         self._run_packager()
         with self.assertRaisesRegex(SystemExit, "mt5d_smoke.c"):
@@ -840,13 +858,121 @@ class ReleaseToolTests(unittest.TestCase):
             path = self.prefix / "share/sdcc/lib" / model / "mcs251.lib"
             for data in (None, b""):
                 with self.subTest(model=model, missing=data is None):
-                    self._check_incomplete_runtime(path, data, "MCS-251 runtime library")
+                    self._check_reindexed_file(path, data, "MCS-251 runtime library")
 
     def test_archive_requires_original_port_sources(self) -> None:
         for path in sorted(self.installed_asm.glob("*.asm")):
             for data in (None, b"; same filename from another port\n"):
                 with self.subTest(name=path.name, missing=data is None):
-                    self._check_incomplete_runtime(path, data, "MCS-251 runtime source")
+                    self._check_reindexed_file(path, data, "MCS-251 runtime source")
+
+    def test_distribution_notices_match_committed_bytes(self) -> None:
+        self.assertEqual({p.relative_to(self.notices).as_posix()
+                          for p in self.notices.rglob("*") if p.is_file()},
+                         {*self.notice_names, "SOURCE.txt"})
+        for name in self.notice_names:
+            self.assertEqual((self.notices / name).read_bytes(), f"committed {name}\n".encode())
+        self.assertIn(f"https://github.com/erhao007/sdcc-upstream/tree/{self.head}",
+                      (self.notices / "SOURCE.txt").read_text(encoding="ascii"))
+        verify_install.verify(self.prefix, self.source)
+        self._run_packager()
+        self._write_validation()
+        (self.source / "LICENSE").write_bytes(b"newer revision\n")
+        subprocess.run(["git", "commit", "-qm", "new notice", "--", "LICENSE"],
+                       cwd=self.source, check=True)
+        result = self._run_verifier(require_validation=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_both_gates_reject_reindexed_notices(self) -> None:
+        for name in (*self.notice_names, "SOURCE.txt"):
+            path = self.notices / name
+            for data in (None, b"substitute\n"):
+                with self.subTest(name=name, missing=data is None):
+                    self._check_reindexed_file(path, data, "distribution file")
+
+    def test_both_gates_reject_reindexed_port_inputs(self) -> None:
+        for path in self.port_files:
+            cases = (b"substitute\n",) if path.name == "stc32g12k128.h" else (None, b"substitute\n")
+            for data in cases:
+                with self.subTest(name=path.name, missing=data is None):
+                    self._check_reindexed_file(path, data, "distribution file")
+
+    def test_both_gates_require_device_header_even_with_another_header(self) -> None:
+        directory = self.prefix / "share/sdcc/include/mcs251"
+        (directory / "other.h").write_bytes(b"another device\n")
+        self._check_reindexed_file(directory / "stc32g12k128.h", None,
+                                   "distribution file")
+
+    def test_notice_subtree_excludes_untracked_or_shadow_entries(self) -> None:
+        extra = self.notices / "additional.txt"
+        extra.write_bytes(b"unexpected\n")
+        self._check_reindexed_file(extra, b"unexpected\n", "unexpected SDCC notice")
+        extra.unlink()
+        artifact = json.loads((self.prefix / install_identity.ARTIFACT_MANIFEST).read_bytes())
+        entry = next(r for r in artifact["files"] if r["path"].endswith("additional.txt"))
+        entry["path"] = "share/OpenSTC32/licenses/sdcc/license"
+        with self.assertRaisesRegex(SystemExit, "unexpected SDCC notice"):
+            install_identity.verify_distribution_payload(artifact["files"], self.source, self.head)
+
+    def test_notice_check_precedes_native_extraction(self) -> None:
+        (self.notices / "LICENSE").unlink()
+        self._write_manifests()
+        self._package_without_install_check()
+        output = self.output / "unexpected.json"
+        with mock.patch.object(validate_package_install, "extract_members") as extract:
+            with self.assertRaisesRegex(SystemExit, "distribution file: .*LICENSE"):
+                validate_package_install.validate(
+                    self.output, "test-release", self.head, self.platform,
+                    "cc", [], output, self.source)
+            extract.assert_not_called()
+        self.assertFalse(output.exists())
+
+    def test_notice_installer_rejects_redirected_parent(self) -> None:
+        prefix = self.root / "fresh"
+        prefix.mkdir()
+        outside = self.root / "outside"
+        outside.mkdir()
+        parent = prefix / "share"
+        if os.name == "nt":
+            subprocess.run(["cmd", "/d", "/c", "mklink", "/J", str(parent), str(outside)],
+                           check=True, stdout=subprocess.DEVNULL)
+        else:
+            parent.symlink_to(outside, target_is_directory=True)
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
+            with self.assertRaisesRegex(SystemExit, "unsafe notice directory"):
+                install_notices.install_notices(self.source, prefix)
+        self.assertEqual(list(outside.iterdir()), [])
+
+    def test_notice_installer_rejects_existing_tree_and_wrong_source(self) -> None:
+        marker = self.notices / "LICENSE"
+        marker.write_bytes(b"existing\n")
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
+            with self.assertRaises(FileExistsError):
+                install_notices.install_notices(self.source, self.prefix)
+        self.assertEqual(marker.read_bytes(), b"existing\n")
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT="f" * 40):
+            with self.assertRaisesRegex(SystemExit, "notice source HEAD"):
+                install_notices.install_notices(self.source, self.root)
+        self.assertFalse((self.root / "share").exists())
+
+    def test_notice_installer_uses_git_and_rejects_missing_or_blank_inputs(self) -> None:
+        prefix = self.root / "fresh"
+        prefix.mkdir()
+        license_file = self.source / "LICENSE"
+        license_file.write_bytes(b" \n")
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
+            install_notices.install_notices(self.source, prefix)
+        self.assertEqual((prefix / install_identity.NOTICE_ROOT / "LICENSE").read_bytes(),
+                         b"committed LICENSE\n")
+        for case in ("blank", "missing"):
+            if case == "missing":
+                license_file.unlink()
+            subprocess.run(["git", "commit", "-qm", case, "--", "LICENSE"],
+                           cwd=self.source, check=True)
+            with self.subTest(case=case), mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=""):
+                with self.assertRaisesRegex(SystemExit, "SDCC notice"):
+                    install_notices.install_notices(self.source, self.root)
+                self.assertFalse((self.root / "share").exists())
 
     def _package_without_install_check(self) -> None:
         argv = ["package_install.py", str(self.prefix), str(self.output),
@@ -856,7 +982,7 @@ class ReleaseToolTests(unittest.TestCase):
                 package_install, "verify"):
             package_install.main()
 
-    def _check_incomplete_runtime(self, path: Path, data: bytes | None,
+    def _check_reindexed_file(self, path: Path, data: bytes | None,
                                   diagnostic: str) -> None:
         original = path.read_bytes()
         try:
@@ -1056,6 +1182,8 @@ class ReleaseToolTests(unittest.TestCase):
         self.assertIn('source "$SUPPORT_ROOT/scripts/host-path-maps.sh"', build_script)
         self.assertIn('host_path_args+=("--host-prefix=$host_path_root")', build_script)
         self.assertIn('check_install_hygiene.py', build_script)
+        self.assertLess(build_script.index('install_notices.py'),
+                        build_script.index('check_install_hygiene.py'))
         self.assertLess(build_script.index('post-install'),
                         build_script.index('check_install_hygiene.py'))
         self.assertLess(build_script.index('check_install_hygiene.py'),

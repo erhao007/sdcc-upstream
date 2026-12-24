@@ -11,7 +11,7 @@ import platform
 import re
 import subprocess
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 
 TOOLCHAIN_SCHEMA = "openstc32.toolchain.v2"
@@ -22,6 +22,18 @@ TARGET_IDENTITY = {"target": "stc32", "architecture": "mcs251", "chip": "STC32G1
 ARTIFACT_MANIFEST = Path("share/openstc32/toolchain-artifacts.json")
 TOOLCHAIN_MANIFEST = Path("share/openstc32/toolchain.json")
 METADATA_PATHS = {ARTIFACT_MANIFEST, TOOLCHAIN_MANIFEST}
+NOTICE_ROOT = "share/openstc32/licenses/sdcc"
+NOTICE_FILES = (
+    "COPYING", "LICENSE", "doc/README.txt",
+    "doc/stc32/THIRD_PARTY.yml", "doc/stc32/SOURCE_PROVENANCE.json",
+)
+PORT_INPUTS = {
+    "device/include/asm/mcs251/features.h": "share/sdcc/include/asm/mcs251/features.h",
+    "device/include/mcs251/stc32g12k128.h": "share/sdcc/include/mcs251/stc32g12k128.h",
+    "device/include/stdatomic.h": "share/sdcc/include/stdatomic.h",
+    "device/lib/_bitbuiltins.c": "share/sdcc/lib/src/_bitbuiltins.c",
+    "device/lib/_overflowbuiltins.c": "share/sdcc/lib/src/_overflowbuiltins.c",
+}
 RUNTIME_MODELS = {
     "mcs251-small": {"memory_model": "small", "stack_auto": False},
     "mcs251-large": {"memory_model": "large", "stack_auto": False},
@@ -109,6 +121,42 @@ def verify_runtime_payload(records: list[dict], source_root: Path, commit: str) 
         if (not original or not installed
                 or installed["sha256"] != hashlib.sha256(original).hexdigest()):
             raise SystemExit(f"missing or mismatched MCS-251 runtime source: {name}")
+
+
+def notice_payload(source_root: Path, commit: str) -> dict[str, bytes]:
+    """Keep the LICENSE -> doc/README.txt reference relative to the other notices."""
+    payload = {}
+    for name in NOTICE_FILES:
+        data = source_blob(source_root, commit, name, "SDCC notice")
+        if not data.strip():
+            raise SystemExit(f"empty SDCC notice: {name}")
+        payload[f"{NOTICE_ROOT}/{name}"] = data
+    payload[f"{NOTICE_ROOT}/SOURCE.txt"] = (
+        f"Toolchain source revision: https://github.com/{SOURCE_REPOSITORY}/tree/{commit}\n"
+        "See LICENSE, doc/README.txt and individual file notices.\n"
+        "Component references: doc/stc32/THIRD_PARTY.yml\n"
+        "Support snapshot history: doc/stc32/SOURCE_PROVENANCE.json\n"
+    ).encode("ascii")
+    return payload
+
+
+def verify_distribution_payload(records: list[dict], source_root: Path, commit: str) -> None:
+    """Both callers have verified each record against the actual installed bytes."""
+    verify_runtime_payload(records, source_root, commit)
+    files = {item["path"]: item for item in records}
+    expected = notice_payload(source_root, commit)
+    # A second spelling must not shadow a notice on case-insensitive hosts.
+    for name in files:
+        relative = PurePosixPath(name).as_posix().casefold()
+        if relative.startswith(NOTICE_ROOT + "/") and name not in expected:
+            raise SystemExit(f"unexpected SDCC notice: {name}")
+    for source, target in PORT_INPUTS.items():
+        expected[target] = source_blob(source_root, commit, source, "STC32 port input")
+    for name, data in expected.items():
+        record = files.get(name)
+        if (not data.strip() or not record
+                or record["sha256"] != hashlib.sha256(data).hexdigest()):
+            raise SystemExit(f"missing or mismatched distribution file: {name}")
 
 
 def source_state_sha256(commit: str, changes: bytes | bytearray = b"") -> str:
