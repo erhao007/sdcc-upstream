@@ -49,6 +49,10 @@ else
 fi
 if [[ "${CXXFLAGS+x}" == x ]]; then
   host_cxxflags="$CXXFLAGS"
+elif [[ "$(uname -s)" == MINGW* ]]; then
+  # Autoconf can select gnu++11 with UCRT64 GCC. Boost.Graph 1.93
+  # requires at least C++14 and already deprecates that language mode.
+  host_cxxflags="-g -O2 -std=gnu++17"
 else
   host_cxxflags="-g -O2"
 fi
