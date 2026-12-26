@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -48,6 +49,9 @@ class LegalReviewCheckTests(unittest.TestCase):
         (git_dir / "objects" / "info").mkdir(parents=True)
         (git_dir / "refs" / "heads").mkdir(parents=True)
         (git_dir / "HEAD").write_text("ref: refs/heads/stc32\n", encoding="ascii")
+        (git_dir / "refs/heads/stc32").write_bytes(subprocess.check_output(
+            ["git", "rev-parse", "HEAD"], cwd=REPOSITORY,
+        ).strip() + b"\n")
         (git_dir / "objects" / "info" / "alternates").write_text(
             f"{git_common_dir}/objects\n", encoding="utf-8"
         )
@@ -136,6 +140,66 @@ class LegalReviewCheckTests(unittest.TestCase):
                 root=root,
             )
 
+    def test_review_cannot_be_rebound_to_different_metadata_or_decisions(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        original = scope.read_bytes()
+        # Formatting and JSON key order are not part of the decision.
+        scope.write_text(json.dumps(json.loads(original), sort_keys=True), encoding="utf-8")
+        self.assertEqual(check_legal_review.validate_scope(scope, True, root=root), (8, 6))
+        for field, value in (
+            ("reviewer", "another reviewer"),
+            ("date", "2026-12-27"),
+            ("reviewed_commit", subprocess.check_output(
+                ["git", "rev-parse", "HEAD"], cwd=REPOSITORY, text=True,
+            ).strip()),
+            ("resolution", "REJECTED"),
+            ("document_sha256", None),
+        ):
+            with self.subTest(field=field):
+                data = json.loads(original)
+                if field == "document_sha256":
+                    doc = root / check_legal_review.SIGNOFF_DOCUMENT
+                    doc.write_bytes(b"external_legal_counsel_reviewed: false\npending-external-counsel\n")
+                    value = hashlib.sha256(doc.read_bytes()).hexdigest()
+                if field == "reviewed_commit":
+                    data["audit_baseline"]["reviewed_head_commit"] = value
+                if field == "resolution":
+                    data["open_decisions"][0][field] = value
+                else:
+                    data["signoff"][field] = value
+                scope.write_text(json.dumps(data), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "reviewed scope"):
+                    check_legal_review.validate_scope(scope, True, root=root)
+
+    def test_reviewed_commit_must_be_in_candidate_history(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        # Both objects are in the store, but this checkout predates the review.
+        (root / ".git/refs/heads/stc32").write_bytes(subprocess.check_output(
+            ["git", "rev-parse", "6962481"], cwd=REPOSITORY,
+        ).strip() + b"\n")
+        with self.assertRaisesRegex(ValueError, "ancestor"):
+            check_legal_review.validate_scope(scope, True, root=root)
+
+    def test_alternate_scope_cannot_mask_packaged_scope(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        scope.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "packaged scope"):
+            check_legal_review.validate_scope(check_legal_review.DEFAULT_SCOPE, True, root=root)
+
+    def test_invalid_evidence_entry_is_a_controlled_cli_error(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        data = json.loads(scope.read_bytes())
+        data["evidence_files"][0] = []
+        scope.write_text(json.dumps(data), encoding="utf-8")
+        result = self._run_cli("--root", str(root), "--scope", str(scope))
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("legal-review-check: FAIL: invalid evidence", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
     def test_forged_external_counsel_or_legal_advice_flags_rejected(self) -> None:
         """严禁将维护者自审伪装为外部律师审查或法律意见。"""
         for field, bad_value, pattern in (
@@ -180,6 +244,42 @@ class LegalReviewCheckTests(unittest.TestCase):
                         require_binary_release_approval=True,
                         root=root,
                     )
+
+    def test_linking_exception_text_cannot_be_reversed_or_cut_short(self) -> None:
+        for name in (check_legal_review.DEVICE_HEADER, *sorted(check_legal_review.RUNTIME_FILES)):
+            with self.subTest(name=name):
+                root = self._stage_repo_copy()
+                path = root / name
+                original = path.read_text(encoding="utf-8")
+                changed = original.replace("does not by itself", "does by itself")
+                self.assertNotEqual(original, changed)
+                path.write_text(changed, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "linking exception"):
+                    check_legal_review.validate_scope(
+                        root / "doc/stc32/LEGAL_REVIEW_SCOPE.json", True, root=root,
+                    )
+
+    def test_notices_must_be_present_in_the_actual_declaration(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        path = root / "support/stc32/tools/install_identity.py"
+        original = path.read_text(encoding="utf-8")
+        entry = '"sdas/COPYING3",'
+        for label, text in (
+            ("comment", original.replace(entry, "# " + entry)),
+            ("duplicate", original.replace(entry, entry + entry)),
+            ("reassigned", original + "\nNOTICE_FILES = ()\n"),
+            ("nonliteral", original.replace("NOTICE_FILES = (", "NOTICE_FILES = tuple(")),
+            ("invalid", original + "\nif ?\n"),
+            ("missing", None),
+        ):
+            with self.subTest(label=label):
+                if text is None:
+                    path.unlink()
+                else:
+                    path.write_text(text, encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "NOTICE_FILES"):
+                    check_legal_review.validate_scope(scope, True, root=root)
 
     def test_missing_or_corrupted_copying3_and_contributing_rejected(self) -> None:
         """缺失或损坏 sdas/COPYING3 与 CONTRIBUTING.md（DCO 1.1）必须失败。"""

@@ -217,6 +217,10 @@ class ReleaseTargetTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[3] /
                     ".github/workflows/release.yml").read_text(encoding="utf-8")
         job = workflow.split("  publish-release:", 1)[1]
+        notes = job.split('notes="', 1)[1].split('"', 1)[0]
+        self.assertIn("independent community", notes)
+        self.assertIn("trademarks", notes)
+        self.assertIn("external legal counsel", notes)
         order = ("--require-binary-release-approval", "--require-validation",
                  "sha256sum -- *", "check_release_target.py", "gh release create",
                  "--verify-tag --draft", '--body "$marker"', "gh api --method PATCH",
