@@ -46,6 +46,36 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+class ConfigureRevisionTests(unittest.TestCase):
+    def test_only_git_svn_metadata_sets_the_numeric_revision(self) -> None:
+        # Run the shipped configure fragment in a real, isolated repository.
+        configure = (REPOSITORY / "configure").read_text(encoding="utf-8")
+        start = configure.index('GIT_REVISION=""')
+        end = configure.index("# Now handle the port selection", start)
+        script = 'srcdir=.\n' + configure[start:end] + 'echo "$SVN_REVISION"\n'
+        signoff = "Signed-off-by: Test User <test@example.org>"
+        svn = "git-svn-id: https://example.org/svn/trunk@12345 01234567-89ab-cdef-0123-456789abcdef"
+        with tempfile.TemporaryDirectory() as tmp:
+            subprocess.run(["git", "init", "-q"], cwd=tmp, check=True)
+            for body, expected in (
+                (signoff, "0"),
+                ("Use @DPX in the instruction", "0"),
+                ("", "0"),
+                (svn, "12345"),
+                (svn + "\n" + signoff, "12345"),
+                (svn.replace("12345", "12x"), "0"),
+            ):
+                with self.subTest(body=body):
+                    subprocess.run(
+                        ["git", "-c", "user.name=Test User", "-c", "user.email=test@example.org",
+                         "-c", "commit.gpgSign=false", "commit", "-q", "--allow-empty",
+                         "-m", "Revision test", "-m", body],
+                        cwd=tmp, check=True,
+                    )
+                    output = subprocess.check_output(["sh", "-c", script], cwd=tmp, text=True)
+                    self.assertEqual(output.splitlines()[-1], expected)
+
+
 class GeneratedPathSanitizerTests(unittest.TestCase):
     def test_host_prefix_is_removed_from_recorded_configure_flags(self) -> None:
         content = ('CFLAGS=-ffile-prefix-map=D:/a/_temp/msys64/ucrt64=.host '

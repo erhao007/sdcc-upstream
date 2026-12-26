@@ -709,8 +709,10 @@ SVN_REVISION="unknown"
 if git -C "${srcdir}" rev-parse --git-dir >/dev/null 2>&1; then
   GIT_REVISION=$( git -C "${srcdir}" log --pretty=format:'%h' -n 1 )
   echo "Found Git repo... $GIT_REVISION"
-  SVN_REVISION=$( git -C "${srcdir}" log -1 | tail -n1 | cut -f2 -d @ | cut -f1 -d" " )
-  dnl Git-only commits have no SVN revision; retain a valid numeric macro.
+dnl Only git-svn metadata can set the numeric revision, never a sign-off address.
+  SVN_REVISION=$( git -C "${srcdir}" log -1 --format=%B |
+    sed -n 's/^git-svn-id: [[^ ]][[^ ]]*@\([[1-9]][[0-9]]*\) [[^ ]][[^ ]]*$/\1/p' | tail -n 1 )
+dnl Git-only commits have no SVN revision; retain a valid numeric macro.
   if test -z "$SVN_REVISION"; then
     SVN_REVISION=0
   fi
