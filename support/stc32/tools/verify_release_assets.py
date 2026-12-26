@@ -27,6 +27,7 @@ from install_identity import (
     source_state_sha256,
     unique_json_object,
     verify_distribution_payload,
+    verify_windows_runtime,
 )
 
 SOURCE_ROOT = Path(__file__).resolve().parents[3]
@@ -289,6 +290,8 @@ def verify_platform(asset_dir: Path, tag: str, commit: str, platform: str,
             raise SystemExit(f"packaged artifact mismatch: {platform}/{relative}")
 
     verify_distribution_payload(entries, source_root, commit)
+    if host_os == "Windows":
+        verify_windows_runtime(members)
     epoch = release.get("source_date_epoch")
     if type(epoch) is not int or epoch != source_epoch(source_root, commit):
         raise SystemExit(f"release metadata mismatch for {platform}/source_date_epoch")

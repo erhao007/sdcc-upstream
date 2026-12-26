@@ -211,7 +211,41 @@ class ReleaseToolTests(unittest.TestCase):
             (runtime.parent / "mcs251.lib").write_bytes(f"port-{model}\n".encode())
         with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=self.head):
             install_notices.install_notices(self.source, self.prefix)
+        if self.host_os == "Windows":
+            self._stage_windows_runtime()
         self._write_manifests()
+
+    def _stage_windows_runtime(self, gcc_layout: str = "none") -> Path:
+        self.platform = "windows-x86_64"
+        self.host_os, self.host_arch, _ = verify_release_assets.PLATFORMS[self.platform]
+        components = [
+            ("libwinpthread", "14.0.0.r777.g38da246f8-2", "libwinpthread-1.dll", ["COPYING"]),
+            ("libiconv", "1.19.1-1", "libiconv-2.dll",
+             ["COPYING", "COPYING.LIB", "README", "libcharset/COPYING.LIB"]),
+        ]
+        if gcc_layout == "legacy":
+            components += [
+                ("gcc-libs", "16.2.0-3", "libgcc_s_seh-1.dll,libstdc++-6.dll",
+                 ["COPYING3", "COPYING.RUNTIME", "COPYING.LIB", "README"]),
+                ("zlib", "1.3.2-2", "zlib1.dll", ["LICENSE"]),
+            ]
+        elif gcc_layout == "split":
+            components += [
+                ("libgcc", "16.2.0-8", "libgcc_s_seh-1.dll", ["COPYING3", "COPYING.RUNTIME"]),
+                ("libstdc++", "16.2.0-8", "libstdc++-6.dll", ["COPYING3", "COPYING.RUNTIME"]),
+            ]
+        index = self.prefix / "share/openstc32/windows-runtime-components.tsv"
+        rows = ["package\tversion\tlicense_directory\tdlls"]
+        for name, version, dlls, notices in components:
+            rows.append(f"mingw-w64-ucrt-x86_64-{name}\t{version}\t{name}\t{dlls}")
+            for dll in dlls.split(","):
+                (self.prefix / "bin" / dll).write_bytes(b"synthetic runtime")
+            for notice in notices:
+                path = index.parent / "licenses/msys2-ucrt64" / name / notice
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"synthetic notice")
+        index.write_bytes(("\n".join(rows) + "\n").encode("ascii"))
+        return index
 
     def _write_manifests(self, **overrides) -> None:
         metadata_dir = self.prefix / "share" / "openstc32"
@@ -901,6 +935,62 @@ class ReleaseToolTests(unittest.TestCase):
             for data in (None, b"substitute\n"):
                 with self.subTest(name=name, missing=data is None):
                     self._check_reindexed_file(path, data, "distribution file")
+
+    def _check_windows_runtime_package(self, gcc_layout: str) -> None:
+        self._stage_windows_runtime(gcc_layout)
+        self._write_manifests()
+        self._run_packager()
+        self._write_validation()
+        result = self._run_verifier(require_validation=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_windows_runtime_legacy_package(self) -> None:
+        self._check_windows_runtime_package("legacy")
+
+    def test_windows_runtime_split_package(self) -> None:
+        self._check_windows_runtime_package("split")
+
+    def test_windows_runtime_owner_and_notice_boundaries(self) -> None:
+        index = self._stage_windows_runtime("legacy")
+        members = {PurePosixPath(p.relative_to(self.prefix).as_posix()): p.read_bytes()
+                   for p in self.prefix.rglob("*") if p.is_file()}
+        licenses = PurePosixPath("share/openstc32/licenses/msys2-ucrt64")
+        # The producer copies complete license directories, including extra notices.
+        members[licenses / "libiconv/NEWS"] = b"additional upstream notice"
+        index_path = PurePosixPath(index.relative_to(self.prefix).as_posix())
+        members[index_path] = index.read_bytes().replace(b"\n", b"\r\n")
+        install_identity.verify_windows_runtime(members)
+        for path in (licenses / "libgcc/COPYING3", licenses / "gcc-libs/copying3",
+                     PurePosixPath("bin/LIBGCC_S_SEH-1.DLL"),
+                     PurePosixPath("share/openstc32/WINDOWS-runtime-components.tsv")):
+            with self.subTest(path=path), self.assertRaisesRegex(SystemExit, "Windows runtime"):
+                install_identity.verify_windows_runtime({**members, path: b"unlisted"})
+        for value in (b" ", b"\n"):
+            with self.subTest(value=value), self.assertRaisesRegex(SystemExit, "Windows runtime"):
+                install_identity.verify_windows_runtime({**members, licenses / "gcc-libs/README": value})
+
+    def test_both_gates_reject_reindexed_windows_runtime(self) -> None:
+        index = self._stage_windows_runtime("split")
+        rows = index.read_bytes()
+        for bad in (None, b"broken\n", b"\xff", rows.split(b"\n")[0] + b"\n",
+                    rows + rows.splitlines(keepends=True)[1],
+                    rows.replace(b"\t16.2.0-8\t", b"\t\t"),
+                    rows.replace(b"\tlibgcc\t", b"\t../libgcc\t"),
+                    rows.replace(b"x86_64-libgcc", b"x86_64-libstdc++"),
+                    rows.replace(b"libstdc++-6.dll", b"libgcc_s_seh-1.dll"),
+                    rows.replace(b"libgcc_s_seh-1.dll", b"libgcc_s_seh-1.dll,libgcc_s_seh-1.dll"),
+                    b"\n".join(rows.splitlines()[:-1]) + b"\n"):
+            with self.subTest(tsv=bad):
+                self._check_reindexed_file(index, bad, "Windows runtime")
+        licenses = "share/openstc32/licenses/msys2-ucrt64"
+        for name in ("bin/libgcc_s_seh-1.dll", f"{licenses}/libgcc/COPYING.RUNTIME",
+                     f"{licenses}/libiconv/libcharset/COPYING.LIB"):
+            for bad in (None, b""):
+                with self.subTest(name=name, bad=bad):
+                    self._check_reindexed_file(self.prefix / name, bad, "Windows runtime")
+        extra = self.prefix / "bin/extra.DLL"
+        extra.write_bytes(b"unknown")
+        self._check_reindexed_file(extra, b"unknown", "Windows runtime")
 
     def test_both_gates_reject_reindexed_port_inputs(self) -> None:
         for path in self.port_files:

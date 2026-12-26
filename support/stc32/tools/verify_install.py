@@ -22,6 +22,8 @@ from install_identity import (
     source_state,
     unique_json_object,
     verify_distribution_payload,
+    verify_windows_runtime,
+    windows_runtime_member,
 )
 
 METADATA = {PurePosixPath(path.as_posix()) for path in METADATA_PATHS}
@@ -94,6 +96,7 @@ def verify(
         raise SystemExit("unsupported artifact manifest schema")
 
     listed: set[PurePosixPath] = set()
+    windows_files = {}
     entries = artifact.get("files")
     if not isinstance(entries, list) or not entries:
         raise SystemExit("artifact manifest has no files")
@@ -112,6 +115,8 @@ def verify(
             or entry.get("sha256") != hashlib.sha256(data).hexdigest()
         ):
             raise SystemExit(f"artifact mismatch: {relative}")
+        if toolchain.get("host_os") == "Windows" and windows_runtime_member(relative):
+            windows_files[relative] = data
         listed.add(relative)
     if artifact.get("files_sha256") != records_sha256(entries):
         raise SystemExit("artifact file-set digest mismatch")
@@ -247,6 +252,8 @@ def verify(
         raise SystemExit("toolchain manifest does not bind artifact manifest")
 
     verify_distribution_payload(entries, source_root, head)
+    if toolchain.get("host_os") == "Windows":
+        verify_windows_runtime(windows_files)
     print(
         "verified install boundary: "
         f"files={len(actual)} host={toolchain['host_os']}/{toolchain['host_arch']} "

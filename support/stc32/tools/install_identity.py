@@ -172,6 +172,79 @@ def verify_distribution_payload(records: list[dict], source_root: Path, commit: 
             raise SystemExit(f"missing or mismatched distribution file: {name}")
 
 
+# Mirror stage_runtime_licenses in scripts/windows-build-fixups.sh. The PE
+# imports determine the DLL set; GCC runtimes can be bundled or split.
+WINDOWS_INDEX = PurePosixPath("share/openstc32/windows-runtime-components.tsv")
+WINDOWS_LICENSES = WINDOWS_INDEX.parent / "licenses/msys2-ucrt64"
+WINDOWS_PACKAGE_VERSION = re.compile(r"(?:[0-9]+:)?[A-Za-z0-9][A-Za-z0-9._+~]*-[0-9]+(?:\.[0-9]+)?")
+WINDOWS_COMPONENTS = {
+    "gcc-libs": ({"libgcc_s_seh-1.dll", "libstdc++-6.dll"},
+                 ("COPYING3", "COPYING.RUNTIME", "COPYING.LIB", "README")),
+    "libgcc": ({"libgcc_s_seh-1.dll"}, ("COPYING3", "COPYING.RUNTIME")),
+    "libstdc++": ({"libstdc++-6.dll"}, ("COPYING3", "COPYING.RUNTIME")),
+    "libwinpthread": ({"libwinpthread-1.dll"}, ("COPYING",)),
+    "libiconv": ({"libiconv-2.dll"},
+                 ("COPYING", "COPYING.LIB", "README", "libcharset/COPYING.LIB")),
+    "zlib": ({"zlib1.dll"}, ("LICENSE",)),
+    "zstd": ({"libzstd.dll"}, ("LICENSE",)),
+}
+
+
+def windows_runtime_member(path: PurePosixPath) -> bool:
+    name = path.as_posix().casefold().rstrip(". ")
+    return (name.endswith(".dll") or name == WINDOWS_INDEX.as_posix()
+            or name.startswith(WINDOWS_LICENSES.as_posix() + "/"))
+
+
+def verify_windows_runtime(members: dict[PurePosixPath, bytes]) -> None:
+    """Cross-check the staged DLLs, pacman inventory and required notices."""
+    try:
+        rows = members[WINDOWS_INDEX].decode("ascii").replace("\r\n", "\n").split("\n")
+    except (KeyError, UnicodeDecodeError) as exc:
+        raise SystemExit(f"missing or invalid Windows runtime index: {WINDOWS_INDEX}") from exc
+    if rows[-1] == "":
+        rows.pop()
+    if len(rows) < 2 or rows[0] != "package\tversion\tlicense_directory\tdlls":
+        raise SystemExit("invalid or empty Windows runtime index")
+
+    owners = set()
+    declared_dlls = set()
+    for row in rows[1:]:
+        fields = row.split("\t")
+        if len(fields) != 4:
+            raise SystemExit("invalid Windows runtime row")
+        package, version, owner, dlls = fields
+        if (owner not in WINDOWS_COMPONENTS or owner in owners
+                or package != "mingw-w64-ucrt-x86_64-" + owner
+                or not WINDOWS_PACKAGE_VERSION.fullmatch(version)):
+            raise SystemExit(f"invalid Windows runtime package or version: {row!r}")
+        owners.add(owner)
+        allowed, notices = WINDOWS_COMPONENTS[owner]
+        for name in dlls.split(","):
+            path = PurePosixPath("bin") / name
+            if name not in allowed or path in declared_dlls or not members.get(path):
+                raise SystemExit(f"invalid, duplicate or missing Windows runtime DLL: {name!r}")
+            declared_dlls.add(path)
+        for notice in notices:
+            path = WINDOWS_LICENSES / owner / notice
+            if not members.get(path, b"").strip():
+                raise SystemExit(f"missing or empty Windows runtime notice: {path}")
+    # The producer copies whole license directories. Allow additional notices
+    # for listed owners, but never unlisted DLLs or case-insensitive shadows.
+    license_dirs = {WINDOWS_LICENSES / owner for owner in owners}
+    seen = set()
+    for path in members:
+        if not windows_runtime_member(path):
+            continue
+        key = path.as_posix().casefold().rstrip(". ")
+        if key in seen or (key.endswith(".dll") and path not in declared_dlls):
+            raise SystemExit(f"unexpected Windows runtime file: {path}")
+        if (key.startswith(WINDOWS_LICENSES.as_posix() + "/")
+                and license_dirs.isdisjoint(path.parents)):
+            raise SystemExit(f"unlisted Windows runtime license directory: {path}")
+        seen.add(key)
+
+
 def source_state_sha256(commit: str, changes: bytes | bytearray = b"") -> str:
     digest = hashlib.sha256(b"HEAD\0" + commit.encode("ascii") + b"\0DIFF\0")
     digest.update(changes)
