@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import ast
 import hashlib
 import json
 import re
@@ -18,7 +19,11 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_SCOPE = ROOT / "doc" / "stc32" / "LEGAL_REVIEW_SCOPE.json"
+SCOPE_FILE = "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+DEFAULT_SCOPE = ROOT / SCOPE_FILE
+# Independent reference for the 2026-12-26 record, including the document
+# digest, reviewer, reviewed commit and six decisions. Change only on review.
+REVIEWED_SCOPE_SHA256 = "26967a5298e5e704f0ccdd5ef2ad699dbb46faba04f1938298be192d084df3b2"
 RUNTIME_FILES = {
     "device/lib/mcs251/atomic_flag_clear.asm",
     "device/lib/mcs251/atomic_flag_test_and_set.asm",
@@ -28,6 +33,15 @@ RUNTIME_FILES = {
 DEVICE_HEADER = "device/include/mcs251/stc32g12k128.h"
 SIGNOFF_DOCUMENT = "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md"
 EXCEPTION_TEXT = "As a special exception"
+RUNTIME_EXCEPTION = (
+    EXCEPTION_TEXT + ", if you link this library with other files, some of which are "
+    "compiled with SDCC, to produce an executable, this library does not by itself "
+    "cause the resulting executable to be covered by the GNU General Public License."
+)
+HEADER_EXCEPTION = (
+    RUNTIME_EXCEPTION + " This exception does not however invalidate any other reasons "
+    "why the executable file might be covered by the GNU General Public License."
+)
 EXPECTED_SCHEMA = "openstc32.legal-review-scope.v2"
 EXPECTED_STATUS = "maintainer-self-review-approved-for-public-oss"
 EXPECTED_REPOSITORY = "erhao007/sdcc-upstream"
@@ -78,7 +92,7 @@ REQUIRED_NOTICE_STAGED = {
     "doc/README.txt",
     "doc/stc32/THIRD_PARTY.yml",
     "doc/stc32/SOURCE_PROVENANCE.json",
-    "doc/stc32/LEGAL_REVIEW_SCOPE.json",
+    SCOPE_FILE,
     SIGNOFF_DOCUMENT,
 }
 HEX40 = re.compile(r"^[0-9a-f]{40}$")
@@ -137,6 +151,53 @@ def verify_git_commit(root: Path, commit: str, label: str) -> None:
         fail(f"{label} is not a commit: {commit} ({object_type})")
 
 
+def verify_notice_declaration(root: Path) -> None:
+    """Inspect the declaration without executing a script supplied via --root."""
+    script = root / "support/stc32/tools/install_identity.py"
+    if not script.is_file():
+        fail("missing install_identity.py NOTICE_FILES declaration")
+    try:
+        module = ast.parse(script.read_text(encoding="utf-8"))
+    except SyntaxError as error:
+        fail(f"cannot parse install_identity.py NOTICE_FILES: {error}")
+    writes = [
+        node for node in ast.walk(module)
+        if isinstance(node, ast.Name) and node.id == "NOTICE_FILES"
+        and not isinstance(node.ctx, ast.Load)
+    ]
+    if len(writes) != 1:
+        fail("install_identity.py must define NOTICE_FILES exactly once")
+    for node in module.body:
+        if isinstance(node, ast.Assign) and node.targets == writes:
+            if isinstance(node.value, ast.Tuple) and all(
+                isinstance(item, ast.Constant) and isinstance(item.value, str)
+                for item in node.value.elts
+            ):
+                names = [item.value for item in node.value.elts]
+                missing = REQUIRED_NOTICE_STAGED.difference(names)
+                if missing:
+                    fail(f"NOTICE_FILES missing required notices: {sorted(missing)}")
+                if len(names) != len(REQUIRED_NOTICE_STAGED):
+                    fail("NOTICE_FILES contains duplicate or unexpected notices")
+                return
+    fail("NOTICE_FILES must be a top-level tuple of string literals")
+
+
+def verify_exception(root: Path, relative: str) -> None:
+    """Match the full grant in the leading comment, including the header-only sentence."""
+    text = (root / relative).read_text(encoding="utf-8")
+    if relative == DEVICE_HEADER:
+        comment = text.partition("*/")[0].rstrip("-")
+        expected, label = HEADER_EXCEPTION, "device header"
+    else:
+        lines = text.partition("\n\n")[0].splitlines()
+        comment = " ".join(line.removeprefix(";") for line in lines).rstrip("-")
+        expected, label = RUNTIME_EXCEPTION, "runtime"
+    normalized = " ".join(comment.split())
+    if normalized.count(EXCEPTION_TEXT) != 1 or not normalized.endswith(expected):
+        fail(f"{label} linking exception missing or changed: {relative}")
+
+
 def validate_scope(
     scope_path: Path,
     require_binary_release_approval: bool = False,
@@ -145,8 +206,12 @@ def validate_scope(
 ) -> tuple[int, int]:
     """执行完整合规清单与维护者自审签署强校验。"""
     root = root.resolve()
+    scope_bytes = scope_path.read_bytes()
+    if (require_binary_release_approval and scope_path.resolve() != root / SCOPE_FILE
+            and scope_bytes != (root / SCOPE_FILE).read_bytes()):
+        fail("binary approval requires the packaged scope")
     data = json.loads(
-        scope_path.read_text(encoding="utf-8"),
+        scope_bytes.decode("utf-8"),
         object_pairs_hook=unique_json_object,
     )
     if not isinstance(data, dict):
@@ -236,13 +301,13 @@ def validate_scope(
     evidence_files = data.get("evidence_files")
     if not isinstance(evidence_files, list) or not evidence_files:
         fail("evidence_files must be a non-empty list")
+    if not all(isinstance(item, str) for item in evidence_files):
+        fail("invalid evidence file entry: expected a string")
     if len(evidence_files) != len(set(evidence_files)):
         fail("evidence_files contains duplicate entries")
     if set(evidence_files) != EXPECTED_EVIDENCE_FILES:
         fail("evidence_files must cover the complete compliance evidence set")
     for relative in evidence_files:
-        if not isinstance(relative, str):
-            fail(f"invalid evidence file entry: {relative!r}")
         file_path = root / relative
         if not file_path.is_file() or not file_path.read_bytes().strip():
             fail(f"missing or empty evidence file: {relative!r}")
@@ -263,12 +328,7 @@ def validate_scope(
         fail("README.zh-CN.md must include Chinese trademark non-endorsement notice")
 
     # 校验随包声明配置已纳入全部必备许可证与签署文件。
-    identity_script = root / "support/stc32/tools/install_identity.py"
-    if identity_script.is_file():
-        identity_text = identity_script.read_text(encoding="utf-8")
-        for required_notice in sorted(REQUIRED_NOTICE_STAGED):
-            if f'"{required_notice}"' not in identity_text:
-                fail(f"install_identity.py NOTICE_FILES missing required notice: {required_notice}")
+    verify_notice_declaration(root)
 
     # 校验八大组件覆盖与链接例外源码落地。
     components = data.get("components")
@@ -316,16 +376,14 @@ def validate_scope(
     if components_by_id[runtime_id]["linking_exception"] != "present":
         fail("runtime component must record its linking exception as present")
     for relative in sorted(RUNTIME_FILES):
-        if EXCEPTION_TEXT not in (root / relative).read_text(encoding="utf-8"):
-            fail(f"runtime linking exception text missing: {relative}")
+        verify_exception(root, relative)
 
     header_id = "stc32g12k128-device-header"
     if component_files.get(header_id) != {DEVICE_HEADER}:
         fail("device-header component must cover exactly stc32g12k128.h")
     if components_by_id[header_id]["linking_exception"] != "present":
         fail("device header must record its linking exception as present")
-    if EXCEPTION_TEXT not in (root / DEVICE_HEADER).read_text(encoding="utf-8"):
-        fail("device header linking exception text missing: stc32g12k128.h")
+    verify_exception(root, DEVICE_HEADER)
 
     # 校验六项合规决定均已完成维护者自审且保留外部律师待审状态。
     decisions = data.get("open_decisions")
@@ -349,19 +407,24 @@ def validate_scope(
     if decision_ids != EXPECTED_DECISION_IDS:
         fail("open-decision inventory is incomplete or contains an unknown decision")
 
-    # 二进制发布门禁要求上述全部条件（签署哈希、链接例外、COPYING3、DCO、策略）全部通过。
-    if require_binary_release_approval:
-        if release_policy["public_binary_releases"] != (
-            "approved-with-conditions-maintainer-self-review"
-        ):
-            fail("public binary releases are not approved")
+    # Keep specific diagnostics above, then check all remaining fields against
+    # the reviewed record. Rehashing a replacement document alone is insufficient.
+    canonical = json.dumps(data, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    if hashlib.sha256(canonical.encode("ascii")).hexdigest() != REVIEWED_SCOPE_SHA256:
+        fail("record differs from the reviewed scope")
+    history = subprocess.run(
+        ["git", "--no-replace-objects", "merge-base", "--is-ancestor", reviewed_commit, "HEAD"],
+        cwd=root, stderr=subprocess.PIPE, text=True,
+    )
+    if history.returncode:
+        fail(f"reviewed commit is not a verified ancestor of HEAD: {reviewed_commit}")
 
     return len(components), len(decisions)
 
 
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--scope", type=Path, default=DEFAULT_SCOPE)
+    parser.add_argument("--scope", type=Path)
     parser.add_argument("--root", type=Path, default=ROOT)
     parser.add_argument(
         "--require-binary-release-approval",
@@ -376,7 +439,7 @@ def main() -> int:
     args = parser.parse_args()
     try:
         component_count, decision_count = validate_scope(
-            args.scope.resolve(),
+            (args.scope or args.root / SCOPE_FILE).resolve(),
             require_binary_release_approval=args.require_binary_release_approval,
             require_commercial_counsel_approval=args.require_commercial_counsel_approval,
             root=args.root.resolve(),

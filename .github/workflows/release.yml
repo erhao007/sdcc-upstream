@@ -235,7 +235,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          notes="Validated GitHub-hosted builds for Ubuntu 24.04 x86_64 and arm64, macOS 15 arm64, and Windows Server 2025 x86_64. Each package includes complete install manifests, a SHA-256 checksum, and staged notices (including sdas/COPYING3 and doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md). Public OSS release approved by maintainer self-review (not external legal counsel); closed commercial firmware warranties remain pending external legal counsel. This is E5 build and regression evidence only; it does not claim STC32G12K128 real-board E4 acceptance."
+          notes="OpenSTC32 is an independent community port. This release has no official affiliation with SDCC, Intel or STC. All trademarks belong to their respective owners.
+
+          Validated GitHub-hosted builds cover Ubuntu 24.04 x86_64 and arm64, macOS 15 arm64, and Windows Server 2025 x86_64. Each package includes install manifests, a SHA-256 checksum and notices including sdas/COPYING3 and doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md.
+
+          Public OSS distribution is subject to the conditions in the maintainer self-review. Commercial closed-firmware warranties remain pending external legal counsel review. E5 covers builds and regression tests only. STC32G12K128 board acceptance requires separate E4 evidence."
           index="$RUNNER_TEMP/stc32-assets.sha256"
           receipt="$RUNNER_TEMP/stc32-draft.json"
           marker="Staging $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT $(python3 -c 'import secrets; print(secrets.token_hex(16))')"
