@@ -10,7 +10,7 @@ OpenSTC32 是一个面向上游贡献的 SDCC 衍生工具链端口，为 Intel 
 STC32G12K128 单片机提供原生 C 编译器、汇编器、链接器、模拟器、设备头文件及
 运行时库，不依赖 Keil C251。
 
-这是独立开发仓库，并非 SDCC 或 STC 官方发行版。首期实现仅支持
+这是独立社区开发仓库，并非 SDCC、Intel 或 STC 官方发行版。首期实现仅支持
 **Source Mode**。用户参数 `-mstc32` 只是内部唯一 `mcs251` 端口的别名，
 不是另一套 backend 或 ABI。
 
@@ -28,11 +28,16 @@ STC32G12K128 单片机提供原生 C 编译器、汇编器、链接器、模拟�
 [r7 prerelease](https://github.com/erhao007/sdcc-upstream/releases/tag/stc32-mt3-support-20260830-r7)。
 发行说明和文件名会明确每个包覆盖的宿主平台。模拟器或宿主构建通过不能替代真板证据。
 
-每个 PR 和默认分支更新都会在 GitHub 托管的 macOS 15 arm64 与 Windows Server
-2025 x86_64 runner 上构建，并执行完整产品门禁。任务会在 runner 临时目录生成并
-校验发行包，但不会上传。带标签的发行流程仍有独立的合资格法律审查前置门禁；只有
-审查允许二进制分发后，Linux、macOS 与 Windows 三个平台全部通过，才会统一发布
-一份完整 Release。
+每个 PR 和默认分支更新都会在 GitHub 托管的 Linux x86_64/arm64、macOS 15 arm64
+与 Windows Server 2025 x86_64 runner 上构建，并执行完整产品门禁。任务会在 runner
+临时目录生成并校验发行包，但不会上传。带标签的公开开源发行流程会先执行
+`support/stc32/tools/check_legal_review.py --require-binary-release-approval`，
+核验与哈希绑定的维护者自审签署
+（[`doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md`](doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md)，
+非外部执业律师意见）、完整随包许可证（含 `sdas/COPYING3`）与对应源码条件；
+Linux x86_64、Linux arm64、macOS arm64 与 Windows x86_64 四个平台全部通过后，
+才会统一发布一份完整开源 Release。商业闭源固件担保与付费商业 SDK 授权仍保持阻断，
+待独立外部法律顾问复核。
 
 ## 下载历史 Linux x86_64 prerelease
 
@@ -138,23 +143,42 @@ SDCC 既有端口不回退。
 - 不复制、反编译或逆向 Keil C251 专有材料；
 - 保持补丁小而清晰，便于后续提交上游审查；
 - 正确性优先于优化，始终让 `-mstc32` 归一化到唯一 `mcs251` 端口；
+- 每次提交均须按 Developer Certificate of Origin (DCO) 1.1 附带 `Signed-off-by`
+  签名（见 [`CONTRIBUTING.md`](CONTRIBUTING.md)）；
 - 报告缺陷时附上精确宿主平台、命令、编译器版本、最小复现和完整错误输出。
 
 可通过 [GitHub Issues](https://github.com/erhao007/sdcc-upstream/issues) 提交可复现
 缺陷或改进建议。上游同步记录见
 [`doc/stc32/UPSTREAM_SYNC.md`](doc/stc32/UPSTREAM_SYNC.md)。
 
-## 许可证与来源
+## 许可证、来源与商标声明
 
 SDCC 由采用多种自由软件许可证的组件构成。仓库级 [`COPYING`](COPYING)、
-[`LICENSE`](LICENSE)、原始 [`doc/README.txt`](doc/README.txt) 以及逐文件声明保持
-权威。STC32 专属源码和依赖来源记录在
-[`doc/stc32/SOURCE_PROVENANCE.json`](doc/stc32/SOURCE_PROVENANCE.json) 与
-[`doc/stc32/THIRD_PARTY.yml`](doc/stc32/THIRD_PARTY.yml)。供合资格法律审查使用的
-工程输入记录在
-[`doc/stc32/LEGAL_REVIEW_SCOPE.json`](doc/stc32/LEGAL_REVIEW_SCOPE.json) 与
-[`doc/stc32/LEGAL_REVIEW_CHECKLIST.md`](doc/stc32/LEGAL_REVIEW_CHECKLIST.md)；
-该审查目前仍未完成。
+[`LICENSE`](LICENSE)、[`sdas/COPYING3`](sdas/COPYING3)、原始
+[`doc/README.txt`](doc/README.txt) 以及逐文件声明保持权威。`device/lib/mcs251/`
+下的目标运行时汇编文件与洁净室设备头文件 `device/include/mcs251/stc32g12k128.h`
+均采用 `GPL-2.0-or-later` 并附带 SDCC 标准链接例外（`As a special exception...`）。
 
-不要把单一仓库许可证标签理解为替代组件或逐文件条款。二进制再分发者应保留相应的
-许可证与版权声明，并按适用许可证提供完整对应源码。本节仅为工程提示，不构成法律意见。
+STC32 专属源码和依赖来源记录在
+[`doc/stc32/SOURCE_PROVENANCE.json`](doc/stc32/SOURCE_PROVENANCE.json) 与
+[`doc/stc32/THIRD_PARTY.yml`](doc/stc32/THIRD_PARTY.yml)；DCO 1.1 贡献政策见
+[`CONTRIBUTING.md`](CONTRIBUTING.md)。可机检的合规清单、维护者自审签署记录与
+剩余外部律师审查边界记录在
+[`doc/stc32/LEGAL_REVIEW_SCOPE.json`](doc/stc32/LEGAL_REVIEW_SCOPE.json)、
+[`doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md`](doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md)
+与 [`doc/stc32/LEGAL_REVIEW_CHECKLIST.md`](doc/stc32/LEGAL_REVIEW_CHECKLIST.md)：
+
+- 公开源码维护、公开开源二进制发布（附完整随包声明与对应源码）以及配合
+  `stc32g12k128.h` 链接例外的非商业 SDK 使用，已由**项目所有者 / 维护者自审签署**
+  放行（非外部执业律师意见）；
+- 商业闭源固件担保与付费商业 SDK 授权仍保持 **`pending-external-counsel`**。
+
+不要把单一仓库许可证标签理解为替代组件或逐文件条款。二进制再分发者必须保留相应的
+许可证与版权声明（包括 `sdas/COPYING3`，以及 Windows 包内
+`share/openstc32/licenses/msys2-ucrt64/` 下的 MSYS2 UCRT64 运行时许可证），并按
+适用许可证提供完整对应源码。本节仅为工程说明，不构成法律意见。
+
+**商标声明**：Intel 与 MCS-251 是 Intel Corporation 的商标或注册商标；STC 与
+STC32 是宏晶科技（STC Microelectronics）的商标；SDCC 指 Small Device C Compiler
+项目；Keil 与 C251 是 Arm Limited 或其子公司的商标。OpenSTC32 是独立社区项目，
+与上述任何组织均无隶属、背书或赞助关系。

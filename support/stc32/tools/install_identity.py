@@ -24,8 +24,14 @@ TOOLCHAIN_MANIFEST = Path("share/openstc32/toolchain.json")
 METADATA_PATHS = {ARTIFACT_MANIFEST, TOOLCHAIN_MANIFEST}
 NOTICE_ROOT = "share/openstc32/licenses/sdcc"
 NOTICE_FILES = (
-    "COPYING", "LICENSE", "doc/README.txt",
-    "doc/stc32/THIRD_PARTY.yml", "doc/stc32/SOURCE_PROVENANCE.json",
+    "COPYING",
+    "LICENSE",
+    "sdas/COPYING3",
+    "doc/README.txt",
+    "doc/stc32/THIRD_PARTY.yml",
+    "doc/stc32/SOURCE_PROVENANCE.json",
+    "doc/stc32/LEGAL_REVIEW_SCOPE.json",
+    "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md",
 )
 PORT_INPUTS = {
     "device/include/asm/mcs251/features.h": "share/sdcc/include/asm/mcs251/features.h",
@@ -133,9 +139,16 @@ def notice_payload(source_root: Path, commit: str) -> dict[str, bytes]:
         payload[f"{NOTICE_ROOT}/{name}"] = data
     payload[f"{NOTICE_ROOT}/SOURCE.txt"] = (
         f"Toolchain source revision: https://github.com/{SOURCE_REPOSITORY}/tree/{commit}\n"
-        "See LICENSE, doc/README.txt and individual file notices.\n"
+        "See COPYING, LICENSE, sdas/COPYING3, doc/README.txt and individual file notices.\n"
         "Component references: doc/stc32/THIRD_PARTY.yml\n"
         "Support snapshot history: doc/stc32/SOURCE_PROVENANCE.json\n"
+        "Compliance scope & maintainer sign-off: doc/stc32/LEGAL_REVIEW_SCOPE.json, "
+        "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md\n"
+        "Windows packages also stage MSYS2 UCRT64 runtime notices under "
+        "share/openstc32/licenses/msys2-ucrt64/ and exact package versions in "
+        "share/openstc32/windows-runtime-components.tsv "
+        "(corresponding upstream sources: https://repo.msys2.org/mingw/sources/ "
+        "and tagged release source offers).\n"
     ).encode("ascii")
     return payload
 

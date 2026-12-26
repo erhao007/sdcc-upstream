@@ -11,10 +11,10 @@ MCS-251 architecture and the STC32G12K128 microcontroller. It provides a native
 C compiler, assembler, linker, simulator, device headers, and runtime libraries
 without requiring Keil C251.
 
-This is an independent development repository, not an official SDCC or STC
-release. The initial implementation supports **Source Mode only**. The
-user-facing `-mstc32` option is an alias for the single internal `mcs251` port;
-it is not a separate backend or ABI.
+This is an independent community development repository, not an official SDCC,
+Intel, or STC release. The initial implementation supports **Source Mode
+only**. The user-facing `-mstc32` option is an alias for the single internal
+`mcs251` port; it is not a separate backend or ABI.
 
 ## Current release status
 
@@ -32,12 +32,17 @@ The release notes and asset names state the exact host platform covered by each
 package. Do not treat simulator or host-build results as real-board evidence.
 
 Every pull request and default-branch update builds and runs the full product
-gates on GitHub-hosted macOS 15 arm64 and Windows Server 2025 x86_64 runners.
-Those jobs also create and validate a package in temporary runner storage, but
-do not upload it. A tagged release remains separately blocked before binary
-generation unless the scoped qualified legal review permits distribution. When
-that gate is opened, Linux, macOS, and Windows must all pass before a single
-complete release is published.
+gates on GitHub-hosted Linux x86_64/arm64, macOS 15 arm64, and Windows Server
+2025 x86_64 runners. Those jobs also create and validate a package in temporary
+runner storage, but do not upload it. A tagged public open-source release runs
+`support/stc32/tools/check_legal_review.py --require-binary-release-approval`
+against the hash-bound maintainer self-review sign-off
+([`doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md`](doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md)),
+requires staged notices including `sdas/COPYING3` and corresponding-source
+availability, and requires Linux x86_64, Linux arm64, macOS arm64, and Windows
+x86_64 to all pass before one complete release is published. Commercial
+closed-firmware warranties and paid commercial SDK licensing remain blocked
+pending independent external legal counsel review.
 
 ## Download the historical Linux x86_64 prerelease
 
@@ -149,6 +154,8 @@ ports.
 - Keep patches small and suitable for eventual upstream review.
 - Correctness comes before optimization; keep `-mstc32` normalized to the
   single `mcs251` port.
+- Certify every commit under the Developer Certificate of Origin (DCO) 1.1 with
+  `Signed-off-by` (see [`CONTRIBUTING.md`](CONTRIBUTING.md)).
 - Include the exact host, command, compiler version, reduced test case, and
   error output in bug reports.
 
@@ -156,20 +163,43 @@ Please use [GitHub Issues](https://github.com/erhao007/sdcc-upstream/issues) for
 reproducible defects and proposed changes. Upstream synchronization notes are
 kept in [`doc/stc32/UPSTREAM_SYNC.md`](doc/stc32/UPSTREAM_SYNC.md).
 
-## Licensing and provenance
+## Licensing, provenance, and trademarks
 
 SDCC is a collection of components under multiple free-software licenses. The
-repository-level [`COPYING`](COPYING), [`LICENSE`](LICENSE), original
-[`doc/README.txt`](doc/README.txt), and per-file notices remain authoritative.
+repository-level [`COPYING`](COPYING), [`LICENSE`](LICENSE),
+[`sdas/COPYING3`](sdas/COPYING3), original [`doc/README.txt`](doc/README.txt),
+and per-file notices remain authoritative. Target runtime assembly files in
+`device/lib/mcs251/` and the clean-room device header
+`device/include/mcs251/stc32g12k128.h` carry the `GPL-2.0-or-later` notice with
+the standard SDCC linking exception (`As a special exception...`).
+
 STC32-specific source and dependency provenance is recorded in
 [`doc/stc32/SOURCE_PROVENANCE.json`](doc/stc32/SOURCE_PROVENANCE.json) and
-[`doc/stc32/THIRD_PARTY.yml`](doc/stc32/THIRD_PARTY.yml). The engineering input
-for qualified legal review is tracked in
-[`doc/stc32/LEGAL_REVIEW_SCOPE.json`](doc/stc32/LEGAL_REVIEW_SCOPE.json) and
-[`doc/stc32/LEGAL_REVIEW_CHECKLIST.md`](doc/stc32/LEGAL_REVIEW_CHECKLIST.md);
-that review is still pending.
+[`doc/stc32/THIRD_PARTY.yml`](doc/stc32/THIRD_PARTY.yml). Contribution rules
+(DCO 1.1) are in [`CONTRIBUTING.md`](CONTRIBUTING.md). The machine-checked
+compliance scope, maintainer self-review sign-off, and remaining external
+counsel boundaries are recorded in
+[`doc/stc32/LEGAL_REVIEW_SCOPE.json`](doc/stc32/LEGAL_REVIEW_SCOPE.json),
+[`doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md`](doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md),
+and [`doc/stc32/LEGAL_REVIEW_CHECKLIST.md`](doc/stc32/LEGAL_REVIEW_CHECKLIST.md):
+
+- Public source maintenance, public open-source binary releases (with full
+  staged notices and corresponding-source availability), and noncommercial SDK
+  usage with `stc32g12k128.h` are signed off under **project owner /
+  maintainer self-review** (not external legal counsel).
+- Commercial closed-firmware warranties and commercial SDK licensing remain
+  **`pending-external-counsel`**.
 
 Do not assume that one repository-level license label replaces component or
-per-file terms. Binary redistributors should preserve the corresponding license
-and copyright notices and provide the complete corresponding source as required
-by the applicable licenses. This summary is not legal advice.
+per-file terms. Binary redistributors must preserve the corresponding license
+and copyright notices (including `sdas/COPYING3` and, on Windows, the bundled
+MSYS2 UCRT64 runtime licenses under `share/openstc32/licenses/msys2-ucrt64/`)
+and provide complete corresponding source as required by the applicable
+licenses. This summary is not legal advice.
+
+**Trademarks**: Intel and MCS-251 are trademarks or registered trademarks of
+Intel Corporation. STC and STC32 are trademarks of STC Microelectronics. SDCC
+is the Small Device C Compiler project. Keil and C251 are trademarks of Arm
+Limited or its subsidiaries. OpenSTC32 is an independent community project and
+is not affiliated with, endorsed by, or sponsored by any of those
+organizations.

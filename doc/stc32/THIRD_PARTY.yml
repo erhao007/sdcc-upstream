@@ -7,7 +7,7 @@ components:
     local_paths: compiler, assembler, linker, simulator, runtime, device
     modified: yes
     redistribution_decision: retain existing SDCC/mixed-license notices
-    reviewer: pending upstream review for future contribution
+    reviewer: maintainer self-reviewed (2026-12-26, non-counsel); pending upstream review for future contribution
   - name: SDCC MCS-251 port (originally zevorn/sdcc-c251)
     source_url: https://github.com/gevico/sdcc-c251
     version_or_commit: historical checkout unconfirmed, comparison snapshot 912a589d4080c9cd5c5c1faf871c62dd5023580d
@@ -15,7 +15,7 @@ components:
     local_paths: assembler, linker, compiler backend, runtime, headers and build integration in adbac91 and c4ab4bd
     modified: yes
     redistribution_decision: preserve existing notices and review upstream and local changes separately
-    reviewer: pending qualified review of provenance and distribution scope
+    reviewer: maintainer self-reviewed (2026-12-26, non-counsel); external legal counsel pending for commercial warranties
   - name: STC32 ISA reference data
     source_url: public Intel MCS-251 and STC32G documentation; see support/stc32/isa/mcs251.yaml
     version_or_commit: frozen with stc32-mt3-closed-20260829
@@ -23,7 +23,7 @@ components:
     local_paths: support/stc32/isa
     modified: yes
     redistribution_decision: included with this SDCC-derived repository
-    reviewer: pending legal/source audit before downstream repackaging
+    reviewer: maintainer self-reviewed (2026-12-26, non-counsel); external legal counsel pending before commercial downstream repackaging
   - name: zerog2k/stc_diyclock migration fixture source reference
     source_url: https://github.com/zerog2k/stc_diyclock
     version_or_commit: beb3b5139fe64a4b8bfc9a24539ed5c0cc8c5fe3
@@ -31,12 +31,12 @@ components:
     local_paths: support/stc32/tests/migration/cases/project/stc_diyclock
     modified: yes
     redistribution_decision: only the recorded de-businessized derivative; exclude adc/vendor/submodule/binary material
-    reviewer: user-confirmed MT-4A sample scope; qualified legal review remains separate
+    reviewer: user-confirmed MT-4A sample scope and maintainer self-reviewed (2026-12-26, non-counsel); external legal counsel pending for commercial use
   - name: MSYS2 UCRT64 runtime DLL closure for Windows packages
     source_url: https://packages.msys2.org/
     version_or_commit: resolved per build in share/openstc32/windows-runtime-components.tsv
     license: GCC runtime exception/GPL notices, LGPL, MIT, zlib, and BSD notices copied from the owning MSYS2 packages
     local_paths: Windows package bin/*.dll and share/openstc32/licenses/msys2-ucrt64
     modified: no
-    redistribution_decision: include only DLLs imported by packaged PE tools and their transitive UCRT64 runtime dependencies; retain owning-package license texts; tagged release remains blocked on qualified legal review
-    reviewer: pending qualified legal review
+    redistribution_decision: include only DLLs imported by packaged PE tools and their transitive UCRT64 runtime dependencies; retain owning-package license texts and windows-runtime-components.tsv; public OSS tagged releases must provide exact matching corresponding source for bundled MSYS2 packages
+    reviewer: maintainer self-reviewed (2026-12-26, non-counsel) for public OSS binary releases; external legal counsel pending for commercial warranties

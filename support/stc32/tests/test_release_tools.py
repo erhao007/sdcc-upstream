@@ -151,8 +151,16 @@ class ReleaseToolTests(unittest.TestCase):
         self.example_bytes = b"void main(void) { /* pinned fixture */ }\n"
         self.example.write_bytes(self.example_bytes)
         self.notices = self.prefix / "share/openstc32/licenses/sdcc"
-        self.notice_names = ("COPYING", "LICENSE", "doc/README.txt",
-                             "doc/stc32/THIRD_PARTY.yml", "doc/stc32/SOURCE_PROVENANCE.json")
+        self.notice_names = (
+            "COPYING",
+            "LICENSE",
+            "sdas/COPYING3",
+            "doc/README.txt",
+            "doc/stc32/THIRD_PARTY.yml",
+            "doc/stc32/SOURCE_PROVENANCE.json",
+            "doc/stc32/LEGAL_REVIEW_SCOPE.json",
+            "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md",
+        )
         for name in self.notice_names:
             path = self.source / name
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -872,8 +880,12 @@ class ReleaseToolTests(unittest.TestCase):
                          {*self.notice_names, "SOURCE.txt"})
         for name in self.notice_names:
             self.assertEqual((self.notices / name).read_bytes(), f"committed {name}\n".encode())
+        source_txt = (self.notices / "SOURCE.txt").read_text(encoding="ascii")
         self.assertIn(f"https://github.com/erhao007/sdcc-upstream/tree/{self.head}",
-                      (self.notices / "SOURCE.txt").read_text(encoding="ascii"))
+                      source_txt)
+        self.assertIn("sdas/COPYING3", source_txt)
+        self.assertIn("doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md", source_txt)
+        self.assertIn("share/openstc32/windows-runtime-components.tsv", source_txt)
         verify_install.verify(self.prefix, self.source)
         self._run_packager()
         self._write_validation()
