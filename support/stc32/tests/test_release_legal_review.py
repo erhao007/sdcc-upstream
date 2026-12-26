@@ -131,11 +131,10 @@ class LegalReviewCheckTests(unittest.TestCase):
     def test_git_alternates_survives_windows_text_newlines(self) -> None:
         # Exercise the Windows default even on POSIX. Git reads alternates as
         # LF-delimited paths, so a trailing CR becomes part of the directory.
-        write = Path.write_text
-
         def windows_write(path, text, **kwargs):
             kwargs.setdefault("newline", "\r\n")
-            return write(path, text, **kwargs)
+            with path.open("w", **kwargs) as stream:
+                return stream.write(text)
 
         with mock.patch.object(Path, "write_text", windows_write):
             root = self._stage_repo_copy()
