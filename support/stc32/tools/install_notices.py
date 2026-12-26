@@ -24,7 +24,7 @@ def install_notices(source_root: Path, prefix: Path) -> None:
     # Reject redirected parents and stale files before creating the private subtree.
     if not prefix.is_dir():
         raise SystemExit(f"missing install prefix: {prefix}")
-    parents = (prefix / NOTICE_ROOT).parents
+    parents = tuple((prefix / NOTICE_ROOT).parents)
     for dest in reversed(parents[:len(Path(NOTICE_ROOT).parts)]):
         dest.mkdir(exist_ok=True)
         attrs = getattr(dest.lstat(), "st_file_attributes", 0)
