@@ -1,18 +1,95 @@
 """Exercise the Windows post-install step without changing the host package DB."""
 
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 
 FIXUPS = Path(__file__).resolve().parents[1] / "scripts/windows-build-fixups.sh"
+sys.path.insert(0, str(FIXUPS.parents[1] / "tools"))
+import validate_package_install as package  # noqa: E402
+
 UCRT = "mingw-w64-ucrt-x86_64-"
 GCC = "libgcc_s_seh-1.dll"
 CXX = "libstdc++-6.dll"
+
+
+class UnpackedImportTests(unittest.TestCase):
+    def check_imports(self, expected, reports, *, objdump="objdump", platform="windows-x86_64"):
+        # Stand in for an already verified archive. Removing a DLL together
+        # with its TSV row and notices leaves that inventory self-consistent.
+        members = {PurePosixPath("bin", name): b"PE" for name in reports}
+        toolchain = {"tools": {"compiler": {"path": "bin/sdcc.exe"}}}
+        os_name, arch, _ = package.PLATFORMS[platform]
+        inspected = set()
+
+        def inspect(argv, **kwargs):
+            self.assertEqual(argv[:2], [objdump, "-p"])
+            self.assertEqual(kwargs["env"]["LC_ALL"], "C")
+            binary = Path(argv[2])
+            self.assertEqual(binary.read_bytes(), b"PE")
+            inspected.add(binary.name)
+            report = reports[binary.name]
+            if isinstance(report, Exception):
+                raise report
+            if isinstance(report, subprocess.CompletedProcess):
+                return report
+            return subprocess.CompletedProcess(argv, 0, report, "")
+
+        with tempfile.TemporaryDirectory() as temp, \
+                mock.patch.multiple(package, verify_platform=mock.DEFAULT,
+                                    example_source=mock.DEFAULT, executable_members=mock.DEFAULT,
+                                    read_archive=mock.DEFAULT, load_object=mock.DEFAULT,
+                                    run_command=mock.DEFAULT) as hooks, \
+                mock.patch.object(package.host_platform, "system", return_value=os_name), \
+                mock.patch.object(package.host_platform, "machine", return_value=arch), \
+                mock.patch.object(shutil, "which", return_value=objdump), \
+                mock.patch.object(subprocess, "run", side_effect=inspect):
+            hooks["read_archive"].return_value = members
+            hooks["load_object"].return_value = toolchain
+            hooks["run_command"].side_effect = SystemExit("compiler reached")
+            output = Path(temp) / "validation.json"
+            with self.assertRaisesRegex(SystemExit, expected):
+                package.validate(Path(temp), "ci", "a" * 40, platform, "gcc", [], output)
+            self.assertFalse(output.exists())
+            if expected != "compiler reached":
+                hooks["run_command"].assert_not_called()
+        return inspected
+
+    def test_missing_direct_and_transitive_imports(self):
+        with self.subTest(kind="direct"):
+            self.check_imports("sdcc.exe.*zlib1.dll", {
+                "sdcc.exe": "\tDLL Name: KERNEL32.dll\n\tDLL Name: ZLIB1.DLL\n",
+            })
+        with self.subTest(kind="transitive"):
+            self.check_imports("libgcc_s_seh-1.dll.*libwinpthread-1.dll", {
+                "sdcc.exe": f"\tDLL Name: {GCC}\n",
+                GCC: "    DLL Name: libwinpthread-1.dll\r\n",
+            })
+
+    def test_complete_windows_imports_and_posix_bypass(self):
+        reports = {"sdcc.exe": f"\tDLL Name: {CXX.upper()}\n",
+                   CXX: f"    DLL Name: {GCC}\r\n",
+                   GCC: "    DLL Name: KERNEL32.dll\r\n"}
+        self.assertEqual(self.check_imports("compiler reached", reports), set(reports))
+        self.assertFalse(self.check_imports("compiler reached", reports, platform="linux-arm64"))
+
+    def test_unavailable_or_unusable_objdump_fails_closed(self):
+        with self.subTest(result="missing exe"):
+            self.check_imports("no unpacked Windows executables", {GCC: "DLL Name: KERNEL32.dll"})
+        with self.subTest(result="unavailable"):
+            self.check_imports("objdump", {"sdcc.exe": ""}, objdump=None)
+        for result in ("", "file format pei-x86-64", "DLL Name: KERNEL32.dll\nDLL Name: \n",
+                       OSError("missing"), subprocess.TimeoutExpired("objdump", 30),
+                       subprocess.CompletedProcess([], 0, "DLL Name: KERNEL32.dll\n", "truncated"),
+                       subprocess.CompletedProcess([], 1, "DLL Name: KERNEL32.dll\n", "failed")):
+            with self.subTest(result=result):
+                self.check_imports("objdump", {"sdcc.exe": result})
 
 
 class WindowsRuntimeTests(unittest.TestCase):
