@@ -17,6 +17,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from install_identity import NOTICE_ROOT, notice_payload
+
 
 ROOT = Path(__file__).resolve().parents[3]
 SCOPE_FILE = "doc/stc32/LEGAL_REVIEW_SCOPE.json"
@@ -418,6 +420,17 @@ def validate_scope(
     )
     if history.returncode:
         fail(f"reviewed commit is not a verified ancestor of HEAD: {reviewed_commit}")
+    if require_binary_release_approval:
+        # The packager reads Git blobs. Reject a worktree-only fix, a symlink
+        # to the reviewed text, or a payload missing one of the eight notices.
+        try:
+            payload = notice_payload(root, "HEAD")
+        except SystemExit as error:
+            fail(str(error))
+        for name in sorted(REQUIRED_NOTICE_STAGED):
+            path = root / name
+            if path.is_symlink() or payload.get(f"{NOTICE_ROOT}/{name}") != path.read_bytes():
+                fail(f"committed notice differs from reviewed file: {name}")
 
     return len(components), len(decisions)
 
