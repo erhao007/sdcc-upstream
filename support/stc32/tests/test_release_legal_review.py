@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 STC32_ROOT = Path(__file__).resolve().parents[1]
@@ -48,12 +49,14 @@ class LegalReviewCheckTests(unittest.TestCase):
         git_dir = root / ".git"
         (git_dir / "objects" / "info").mkdir(parents=True)
         (git_dir / "refs" / "heads").mkdir(parents=True)
-        (git_dir / "HEAD").write_text("ref: refs/heads/stc32\n", encoding="ascii")
+        # MSYS2 Git treats CR in an alternates entry as a path byte. Never
+        # apply native Python's Windows text-mode translation to Git files.
+        (git_dir / "HEAD").write_bytes(b"ref: refs/heads/stc32\n")
         (git_dir / "refs/heads/stc32").write_bytes(subprocess.check_output(
             ["git", "rev-parse", "HEAD"], cwd=REPOSITORY,
         ).strip() + b"\n")
-        (git_dir / "objects" / "info" / "alternates").write_text(
-            f"{git_common_dir}/objects\n", encoding="utf-8"
+        (git_dir / "objects" / "info" / "alternates").write_bytes(
+            f"{git_common_dir}/objects\n".encode("utf-8")
         )
 
         # 复制全部证据文件、运行时源文件、设备头文件、README 与随包声明配置。
@@ -124,6 +127,22 @@ class LegalReviewCheckTests(unittest.TestCase):
         )
         self.assertEqual(components, 8)
         self.assertEqual(decisions, 6)
+
+    def test_git_alternates_survives_windows_text_newlines(self) -> None:
+        # Exercise the Windows default even on POSIX. Git reads alternates as
+        # LF-delimited paths, so a trailing CR becomes part of the directory.
+        write = Path.write_text
+
+        def windows_write(path, text, **kwargs):
+            kwargs.setdefault("newline", "\r\n")
+            return write(path, text, **kwargs)
+
+        with mock.patch.object(Path, "write_text", windows_write):
+            root = self._stage_repo_copy()
+        self.assertNotIn(b"\r", (root / ".git/objects/info/alternates").read_bytes())
+        self.assertEqual(check_legal_review.validate_scope(
+            root / "doc/stc32/LEGAL_REVIEW_SCOPE.json", True, root=root,
+        ), (8, 6))
 
     def test_tampered_signoff_document_fails_sha256_binding(self) -> None:
         """篡改维护者签署文档任意字节后必须触发哈希不匹配失败。"""
