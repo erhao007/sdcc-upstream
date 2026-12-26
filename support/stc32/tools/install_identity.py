@@ -131,8 +131,23 @@ def verify_runtime_payload(records: list[dict], source_root: Path, commit: str) 
 
 def notice_payload(source_root: Path, commit: str) -> dict[str, bytes]:
     """Keep the LICENSE -> doc/README.txt reference relative to the other notices."""
+    # A symlink is also a Git blob, but its payload is just the link target.
+    # Check the requested tree, independently of the host's core.symlinks.
+    try:
+        listing = subprocess.check_output(
+            ["git", "--no-replace-objects", "ls-tree", "-rz", "--full-tree",
+             commit, "--", *NOTICE_FILES], cwd=source_root, stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"cannot read SDCC notice tree: {commit}") from exc
+    regular = {
+        entry.split(b"\t", 1)[1] for entry in listing.split(b"\0")
+        if entry.startswith((b"100644 blob ", b"100755 blob "))
+    }
     payload = {}
     for name in NOTICE_FILES:
+        if name.encode("utf-8") not in regular:
+            raise SystemExit(f"SDCC notice must be a regular file: {name}")
         data = source_blob(source_root, commit, name, "SDCC notice")
         if not data.strip():
             raise SystemExit(f"empty SDCC notice: {name}")

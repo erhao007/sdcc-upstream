@@ -1059,6 +1059,23 @@ class ReleaseToolTests(unittest.TestCase):
                 install_notices.install_notices(self.source, self.root)
         self.assertFalse((self.root / "share").exists())
 
+    def test_notice_installer_rejects_committed_link_without_following_it(self) -> None:
+        # Set the Git mode directly. No symlink privilege is required on Windows.
+        name = "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md"
+        blob = subprocess.check_output(
+            ["git", "hash-object", "-w", "--stdin"], input=b"another.md", cwd=self.source,
+        ).decode("ascii").strip()
+        subprocess.run(["git", "update-index", "--cacheinfo", f"120000,{blob},{name}"],
+                       cwd=self.source, check=True)
+        subprocess.run(["git", "commit", "-qm", "linked notice"], cwd=self.source, check=True)
+        with mock.patch.dict(os.environ, STC32_SOURCE_COMMIT=""):
+            with self.assertRaisesRegex(SystemExit, "SDCC notice.*regular"):
+                install_notices.install_notices(self.source, self.root)
+        self.assertFalse((self.root / "share").exists())
+        # Verification of an older commit must use its own tree.
+        self.assertEqual(install_identity.notice_payload(self.source, self.head)[
+            f"{install_identity.NOTICE_ROOT}/{name}"], f"committed {name}\n".encode())
+
     def test_notice_installer_uses_git_and_rejects_missing_or_blank_inputs(self) -> None:
         prefix = self.root / "fresh"
         prefix.mkdir()

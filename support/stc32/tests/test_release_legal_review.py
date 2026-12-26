@@ -146,7 +146,7 @@ class LegalReviewCheckTests(unittest.TestCase):
         original = scope.read_bytes()
         # Formatting and JSON key order are not part of the decision.
         scope.write_text(json.dumps(json.loads(original), sort_keys=True), encoding="utf-8")
-        self.assertEqual(check_legal_review.validate_scope(scope, True, root=root), (8, 6))
+        self.assertEqual(check_legal_review.validate_scope(scope, root=root), (8, 6))
         for field, value in (
             ("reviewer", "another reviewer"),
             ("date", "2026-12-27"),
@@ -188,6 +188,13 @@ class LegalReviewCheckTests(unittest.TestCase):
         scope.write_text("{}", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "packaged scope"):
             check_legal_review.validate_scope(check_legal_review.DEFAULT_SCOPE, True, root=root)
+
+    def test_binary_approval_compares_the_actual_committed_notices(self) -> None:
+        root = self._stage_repo_copy()
+        scope = root / "doc/stc32/LEGAL_REVIEW_SCOPE.json"
+        (root / "LICENSE").write_bytes(b"working copy differs from the packaged blob\n")
+        with self.assertRaisesRegex(ValueError, "committed notice.*LICENSE"):
+            check_legal_review.validate_scope(scope, True, root=root)
 
     def test_invalid_evidence_entry_is_a_controlled_cli_error(self) -> None:
         root = self._stage_repo_copy()
