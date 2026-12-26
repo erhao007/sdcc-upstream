@@ -16,6 +16,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
 
+from install_identity import WINDOWS_COMPONENTS
 from verify_release_assets import (
     MT5D_EXAMPLE,
     PLATFORMS,
@@ -193,6 +194,45 @@ def extract_members(members: dict[PurePosixPath, bytes], prefix: Path,
         target.chmod(0o755 if relative in executables else 0o644)
 
 
+def verify_windows_imports(prefix: Path) -> None:
+    """Check PE imports independently of the TSV and the runner's DLL search path."""
+    objdump = shutil.which("objdump")
+    if not objdump:
+        raise SystemExit("objdump is required to check Windows runtime imports")
+    binaries = sorted(path for path in (prefix / "bin").iterdir()
+                      if path.is_file() and path.suffix.lower() in {".exe", ".dll"})
+    if not any(path.suffix.lower() == ".exe" for path in binaries):
+        raise SystemExit("no unpacked Windows executables to inspect")
+    managed = {dll for dlls, _ in WINDOWS_COMPONENTS.values() for dll in dlls}
+    available = {path.name.lower() for path in binaries}
+    # Check DLLs too: a transitive dependency can disappear along with its
+    # package row and notices, leaving a consistent but incomplete inventory.
+    for binary in binaries:
+        try:
+            result = subprocess.run(
+                [objdump, "-p", str(binary)], env={**os.environ, "LC_ALL": "C"},
+                capture_output=True, text=True, errors="replace", timeout=30, check=False)
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise SystemExit(f"cannot run objdump for {binary.name}: {exc}") from exc
+        if result.returncode or result.stderr.strip():
+            raise SystemExit(f"objdump failed for {binary.name} rc={result.returncode}: "
+                             f"{result.stderr[-500:]}")
+        # GNU and LLVM differ in PE header and table layout, but both label
+        # imports with "DLL Name:". Require readable imports for every image.
+        imports = set()
+        for line in result.stdout.splitlines():
+            if line.lstrip().startswith("DLL Name"):
+                match = re.fullmatch(r"\s*DLL Name:\s+([A-Za-z0-9_+.-]+\.dll)\s*", line, re.I)
+                if not match:
+                    raise SystemExit(f"invalid objdump import for {binary.name}: {line!r}")
+                imports.add(match.group(1).lower())
+        if not imports:
+            raise SystemExit(f"objdump returned no imports for {binary.name}")
+        missing = (imports & managed) - available
+        if missing:
+            raise SystemExit(f"{binary.name} needs missing Windows runtime: {sorted(missing)}")
+
+
 def first_version_line(output: str, marker: str | None = None) -> str:
     lines = [line.strip() for line in output.splitlines() if line.strip()]
     if marker:
@@ -244,6 +284,8 @@ def validate(asset_dir: Path, tag: str, source_commit: str, platform: str,
         prefix.mkdir()
         work.mkdir()
         extract_members(members, prefix, executables)
+        if expected_os == "Windows":
+            verify_windows_imports(prefix)
 
         compiler_record = toolchain["tools"]["compiler"]
         compiler = executable(prefix, PurePosixPath(compiler_record["path"]))
