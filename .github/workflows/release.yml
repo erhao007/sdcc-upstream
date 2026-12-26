@@ -27,7 +27,7 @@ jobs:
             stc32-mt3-support-*) ;;
             *) echo "unexpected release tag: $GITHUB_REF_NAME" >&2; exit 1 ;;
           esac
-      - name: Require qualified legal approval before binary generation
+      - name: Verify release compliance sign-off before binary generation
         run: >-
           python3 support/stc32/tools/check_legal_review.py
           --require-binary-release-approval
@@ -235,7 +235,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          notes="Validated GitHub-hosted builds for Ubuntu 24.04 x86_64 and arm64, macOS 15 arm64, and Windows Server 2025 x86_64. Each package includes complete install manifests and a SHA-256 checksum. This is E5 build and regression evidence only; it does not claim STC32G12K128 real-board E4 acceptance."
+          notes="Validated GitHub-hosted builds for Ubuntu 24.04 x86_64 and arm64, macOS 15 arm64, and Windows Server 2025 x86_64. Each package includes complete install manifests, a SHA-256 checksum, and staged notices (including sdas/COPYING3 and doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md). Public OSS release approved by maintainer self-review (not external legal counsel); closed commercial firmware warranties remain pending external legal counsel. This is E5 build and regression evidence only; it does not claim STC32G12K128 real-board E4 acceptance."
           index="$RUNNER_TEMP/stc32-assets.sha256"
           receipt="$RUNNER_TEMP/stc32-draft.json"
           marker="Staging $GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT $(python3 -c 'import secrets; print(secrets.token_hex(16))')"

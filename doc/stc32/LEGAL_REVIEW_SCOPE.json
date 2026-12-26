@@ -1,26 +1,41 @@
 {
-  "schema": "openstc32.legal-review-scope.v1",
-  "status": "pending-qualified-legal-review",
+  "schema": "openstc32.legal-review-scope.v2",
+  "status": "maintainer-self-review-approved-for-public-oss",
   "not_legal_advice": true,
+  "external_legal_counsel_reviewed": false,
   "repository": "erhao007/sdcc-upstream",
+  "signoff": {
+    "type": "maintainer-self-review",
+    "reviewer": "zhangerhao <251819788@qq.com>",
+    "qualification": "OpenSTC32 Project Owner & Sole Author (maintainer self-review; not external legal counsel)",
+    "reviewed_commit": "199834fa3fd004876d9e5ef104a77fd3a3ae324c",
+    "date": "2026-12-26",
+    "document": "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md",
+    "document_sha256": "8c2faf4b2b5d28c9c3e8092953af0f64a4df97c73f448df93f88286c7fc2f0e0"
+  },
   "audit_baseline": {
     "sdcc_import_commit": "6962481",
+    "reviewed_head_commit": "199834fa3fd004876d9e5ef104a77fd3a3ae324c",
     "delta_command": "git diff --name-status 6962481..HEAD",
-    "classification_status": "pending-file-level-review"
+    "classification_status": "maintainer-self-reviewed-pending-external-counsel"
   },
   "evidence_files": [
     "COPYING",
     "LICENSE",
+    "sdas/COPYING3",
+    "CONTRIBUTING.md",
     "doc/README.txt",
     "doc/stc32/SOURCE_PROVENANCE.json",
     "doc/stc32/THIRD_PARTY.yml",
     "doc/stc32/UPSTREAM_SYNC.md",
-    "doc/stc32/LEGAL_REVIEW_CHECKLIST.md"
+    "doc/stc32/LEGAL_REVIEW_CHECKLIST.md",
+    "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md"
   ],
   "engineering_release_policy": {
-    "public_toolchain_source_maintenance": "continue-with-existing-notices-and-open-review-status",
-    "new_stable_binary_release": "requires-scoped-license-bom-and-notice-review",
-    "non_gpl_sdk_or_closed_firmware_distribution": "blocked-pending-device-header-and-linking-review"
+    "public_toolchain_source_maintenance": "approved-maintainer-self-review",
+    "public_binary_releases": "approved-with-conditions-maintainer-self-review",
+    "noncommercial_sdk_source": "approved-with-conditions-maintainer-self-review",
+    "closed_commercial_firmware_distribution": "blocked-pending-external-legal-counsel"
   },
   "components": [
     {
@@ -28,22 +43,23 @@
       "path_globs": [
         "COPYING",
         "LICENSE",
+        "sdas/COPYING3",
         "doc/README.txt"
       ],
       "declared_license": "mixed FOSS licenses; repository and per-file notices are authoritative",
       "linking_exception": "component-specific",
-      "review_status": "pending-full-delta-scan",
-      "required_action": "classify every path changed from the import baseline without replacing per-file terms"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "preserve all upstream license texts including sdas/COPYING3 in source and binary distributions; retain external counsel review before commercial warranties"
     },
     {
       "id": "mcs251-compiler-backend",
       "path_globs": [
         "src/mcs251/**/*"
       ],
-      "declared_license": "inherited GPL-2.0-or-later notices plus files whose explicit notice must be confirmed",
+      "declared_license": "inherited GPL-2.0-or-later notices plus owner-confirmed original additions",
       "linking_exception": "not-applicable-to-host-compiler",
-      "review_status": "pending-file-header-and-authorship-review",
-      "required_action": "map inherited and new files to copyright holders and exact SPDX expressions"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "preserve Chao Liu and SDCC notices; retain independent counsel audit for commercial warranty scope"
     },
     {
       "id": "mcs251-assembler-linker",
@@ -51,10 +67,10 @@
         "sdas/as251/mcs251*",
         "sdas/as251/tests/**/*"
       ],
-      "declared_license": "assembler core contains GPL-3.0-or-later notices; tests and integration files require per-file review",
+      "declared_license": "GPL-3.0-or-later (sdas/COPYING3) for assembler core; tests and integration changes confirmed by sole author",
       "linking_exception": "not-applicable-to-host-tools",
-      "review_status": "pending-file-level-review",
-      "required_action": "preserve Alan R. Baldwin and other upstream notices and classify newly authored tests"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "stage sdas/COPYING3 in every platform package and preserve Alan R. Baldwin and Chao Liu notices"
     },
     {
       "id": "mcs251-simulator",
@@ -62,10 +78,10 @@
         "sim/ucsim/src/sims/s51.src/uc251*",
         "sim/ucsim/src/sims/s51.src/test/**/*"
       ],
-      "declared_license": "uCsim and test notices are authoritative per file",
+      "declared_license": "uCsim GPL-2.0-or-later and per-file notices are authoritative",
       "linking_exception": "not-applicable-to-host-simulator",
-      "review_status": "pending-file-level-review",
-      "required_action": "classify the MCS-251 simulator delta and retain inherited uCsim notices"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "preserve inherited uCsim notices and keep simulator changes under DCO 1.1"
     },
     {
       "id": "mcs251-runtime-with-linking-exception",
@@ -77,18 +93,18 @@
       ],
       "declared_license": "GPL-2.0-or-later with the SDCC-style linking exception stated in each file",
       "linking_exception": "present",
-      "review_status": "pending-rights-holder-confirmation",
-      "required_action": "confirm contributor identity, copyright ownership, and authority to grant the exception"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "enforce presence of linking exception text in all four runtime sources; retain external counsel review for commercial warranties"
     },
     {
       "id": "stc32g12k128-device-header",
       "path_globs": [
         "device/include/mcs251/stc32g12k128.h"
       ],
-      "declared_license": "GPL-2.0-or-later as stated in the file",
-      "linking_exception": "not-present",
-      "review_status": "pending-license-compatibility-and-source-review",
-      "required_action": "decide whether to grant a compatible exception or dual license, or replace it with a legally approved device pack"
+      "declared_license": "GPL-2.0-or-later with SDCC linking exception granted by sole author zhangerhao (2026-12-26)",
+      "linking_exception": "present",
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "enforce presence of the SDCC linking exception text; closed commercial firmware warranties remain pending external legal counsel"
     },
     {
       "id": "stc32-isa-tests-tools-and-scripts",
@@ -98,55 +114,68 @@
         "support/stc32/tools/**/*",
         "support/stc32/scripts/**/*"
       ],
-      "declared_license": "project-authored and SDCC-derived material with source references; no single replacement license asserted",
-      "linking_exception": "not-applicable-or-pending-by-file",
-      "review_status": "pending-source-expression-and-file-notice-review",
-      "required_action": "separate unprotectable facts from protectable expression and assign per-file notices"
+      "declared_license": "project-authored GPL-2.0-or-later material plus MIT-licensed zerog2k/stc_diyclock migration fixture with provenance notices",
+      "linking_exception": "not-applicable-to-host-tools-and-tests",
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "preserve zerog2k/stc_diyclock MIT notices and clean-room boundaries; keep full-delta scanner resolution for future counsel review"
     },
     {
       "id": "stc32-documentation-and-release-metadata",
       "path_globs": [
         ".github/workflows/**/*",
+        "CONTRIBUTING.md",
         "README.md",
         "README.zh-CN.md",
         "doc/stc32/**/*"
       ],
-      "declared_license": "pending explicit per-file documentation and metadata classification",
+      "declared_license": "project-authored documentation, workflow definitions, DCO 1.1 policy, and compliance metadata",
       "linking_exception": "not-applicable",
-      "review_status": "pending-file-level-review",
-      "required_action": "assign copyright and license expressions without changing inherited software terms"
+      "review_status": "maintainer-self-reviewed-pending-external-counsel",
+      "required_action": "keep trademark non-endorsement notices, DCO 1.1 policy, and hash-bound maintainer sign-off synchronized"
     }
   ],
   "open_decisions": [
     {
       "id": "rights-chain",
-      "status": "open",
-      "question": "Do Git identities, file headers, employers, contractors, and contributors establish authority for every new grant?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "Do Git identities, file headers, employers, contractors, and contributors establish authority for every new grant?",
+      "resolution": "Sole author zhangerhao confirmed on 2026-12-26 that all original edits in 6962481..199834fa are independent personal works without employer or third-party conflicts, while upstream and gevico/sdcc-c251 notices remain verbatim."
     },
     {
       "id": "device-header-firmware-boundary",
-      "status": "open",
-      "question": "What terms apply when the GPL-only device header is used to build non-GPL or closed firmware?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "What terms apply when the device header is used to build non-GPL or closed firmware?",
+      "resolution": "Sole author zhangerhao granted the standard SDCC GPL-2.0-or-later linking exception in device/include/mcs251/stc32g12k128.h on 2026-12-26, unblocking PolyForm Noncommercial SDK use; stdatomic.h stays under SDCC device/include terms; closed commercial firmware warranties remain pending external counsel."
     },
     {
       "id": "isa-and-manual-provenance",
-      "status": "open",
-      "question": "Are the ISA tables, register maps, and explanatory expression redistributable under the proposed per-file licenses?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "Are the ISA tables, register maps, and explanatory expression redistributable under the proposed per-file licenses?",
+      "resolution": "Owner confirmed clean-room derivation from public Intel/STC documentation and public open-source references with zero Keil proprietary material; mcs251.yaml continues under GPL-2.0-or-later and stc_diyclock retains MIT notices."
     },
     {
       "id": "binary-notices-and-source-offer",
-      "status": "open",
-      "question": "Does every platform package contain the required notices and provide complete corresponding source for its exact tag?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "Does every platform package contain the required notices and provide complete corresponding source for its exact tag?",
+      "resolution": "Every platform package now stages COPYING, LICENSE, sdas/COPYING3, doc/README.txt, THIRD_PARTY.yml, SOURCE_PROVENANCE.json, LEGAL_REVIEW_SCOPE.json, MAINTAINER_RELEASE_SIGNOFF.md, and SOURCE.txt; Windows packages also stage MSYS2 UCRT64 licenses and windows-runtime-components.tsv, and tagged releases must provide exact corresponding source."
     },
     {
       "id": "names-and-trademarks",
-      "status": "open",
-      "question": "Are SDCC, STC, STC32, and OpenSTC32 names and disclaimers used without implying official endorsement?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "Are SDCC, STC, STC32, and OpenSTC32 names and disclaimers used without implying official endorsement?",
+      "resolution": "Standard non-affiliation and trademark attribution disclaimers are published in README.md and README.zh-CN.md."
     },
     {
       "id": "contribution-policy",
-      "status": "open",
-      "question": "Will future contributions use a DCO, CLA, or another documented rights-certification process?"
+      "status": "maintainer-self-reviewed",
+      "external_counsel_status": "pending",
+      "question": "Will future contributions use a DCO, CLA, or another documented rights-certification process?",
+      "resolution": "Developer Certificate of Origin (DCO) 1.1 (Signed-off-by) is adopted in CONTRIBUTING.md for the public toolchain repository."
     }
   ]
 }
