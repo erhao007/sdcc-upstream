@@ -30,7 +30,9 @@
 
 4. **`binary-notices-and-source-offer` (`maintainer-self-reviewed`)**:
    - Every Linux, macOS, and Windows binary package stages `share/openstc32/licenses/sdcc/` containing `COPYING`, `LICENSE`, `sdas/COPYING3`, `doc/README.txt`, `doc/stc32/THIRD_PARTY.yml`, `doc/stc32/SOURCE_PROVENANCE.json`, `doc/stc32/LEGAL_REVIEW_SCOPE.json`, `doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md`, and `SOURCE.txt` (verified by both `verify_install.py` and `verify_release_assets.py`).
-   - Windows packages additionally stage the 5 UCRT64 runtime DLLs, their 10 owning-package license texts under `share/openstc32/licenses/msys2-ucrt64/`, and `share/openstc32/windows-runtime-components.tsv`. Tagged public releases must provide the exact public Git source tag and corresponding-source availability for both SDCC and the bundled MSYS2 UCRT64 runtime dependencies.
+   - Windows packages additionally stage the UCRT64 runtime DLLs and their owning packages' notices. The per-build inventory in `share/openstc32/windows-runtime-components.tsv` lists the packages, versions, license directories and DLLs.
+   - **Factual erratum for `stc32-mt3-support-20261227` (Windows x86_64).** The published ZIP contains 4 DLLs from 4 MSYS2 packages (`libgcc_s_seh-1.dll`, `libstdc++-6.dll`, `libwinpthread-1.dll` and `libiconv-2.dll`). Its `share/openstc32/licenses/msys2-ucrt64/` directory contains 9 files (8 `COPYING*` files and `libiconv/README`). This count corrects the packaging record only. The original review date, source baseline and decisions remain unchanged.
+   - Tagged public releases must provide the exact public Git source tag and corresponding-source availability for both SDCC and the bundled MSYS2 UCRT64 runtime dependencies.
 
 5. **`names-and-trademarks` (`maintainer-self-reviewed`)**:
    - `README.md`, `README.zh-CN.md`, and release notes state clearly that OpenSTC32 is an independent community port and not an official SDCC, Intel, or STC release, and include explicit trademark attribution disclaimers.

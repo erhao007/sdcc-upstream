@@ -110,6 +110,16 @@ class LegalReviewCheckTests(unittest.TestCase):
         )
         self.assertIn("commercial_counsel=pending", binary_run.stdout)
 
+    def test_windows_packaging_erratum_is_release_specific(self) -> None:
+        text = (REPOSITORY / check_legal_review.SIGNOFF_DOCUMENT).read_text(encoding="utf-8")
+        self.assertNotIn("5 UCRT64 runtime DLLs", text)
+        self.assertNotIn("10 owning-package license texts", text)
+        self.assertIn("windows-runtime-components.tsv", text)
+        line = next(line for line in text.splitlines()
+                    if "Factual erratum for `stc32-mt3-support-20261227`" in line)
+        self.assertIn("4 DLLs from 4 MSYS2 packages", line)
+        self.assertIn("9 files (8 `COPYING*` files and `libiconv/README`)", line)
+
     def test_commercial_counsel_gate_remains_fail_closed(self) -> None:
         """未获外部执业律师复核前，商业闭源门禁必须始终拒绝放行。"""
         result = self._run_cli("--require-commercial-counsel-approval")

@@ -11,7 +11,7 @@
     "reviewed_commit": "199834fa3fd004876d9e5ef104a77fd3a3ae324c",
     "date": "2026-12-26",
     "document": "doc/stc32/MAINTAINER_RELEASE_SIGNOFF.md",
-    "document_sha256": "8c2faf4b2b5d28c9c3e8092953af0f64a4df97c73f448df93f88286c7fc2f0e0"
+    "document_sha256": "3cc0cb770e723bedef40f7a824a31634b2cf000149fe3333c5d0532d3e220fd3"
   },
   "audit_baseline": {
     "sdcc_import_commit": "6962481",
