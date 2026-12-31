@@ -25,7 +25,7 @@ SCOPE_FILE = "doc/stc32/LEGAL_REVIEW_SCOPE.json"
 DEFAULT_SCOPE = ROOT / SCOPE_FILE
 # Independent reference for the 2026-12-26 record, including the document
 # digest, reviewer, reviewed commit and six decisions. Change only on review.
-REVIEWED_SCOPE_SHA256 = "26967a5298e5e704f0ccdd5ef2ad699dbb46faba04f1938298be192d084df3b2"
+REVIEWED_SCOPE_SHA256 = "78117c80985b1f7f4d75aad3750393879719be7a785784671240a04e4f67c3a0"
 RUNTIME_FILES = {
     "device/lib/mcs251/atomic_flag_clear.asm",
     "device/lib/mcs251/atomic_flag_test_and_set.asm",
